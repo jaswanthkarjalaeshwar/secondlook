@@ -164,6 +164,10 @@ function script(def: Scenario, strategy: Strategy, rnd: () => number): Command[]
     plain(["escalate"]).forEach((a) => cmds.push({ type: "act", actionId: a.id }));
     cmds.push({ type: "decide", optionId: wrongNo ?? acceptable[0], rationale, confidence: rnd() < 0.5 ? 2 : 3 });
   }
+  // Staged scenarios only accept a decision in their final stage.
+  const decision = cmds.pop()!;
+  for (let i = 1; i < def.stages.length; i++) cmds.push({ type: "advance" });
+  cmds.push(decision);
   return cmds;
 }
 
@@ -256,6 +260,8 @@ async function insertRun(
       decisionAcceptable: a.decisionAcceptable,
       efficiency: a.efficiency,
       evidenceCoverage: a.evidenceCoverage,
+      signals: a.signals,
+      findings: a.findings,
     },
     modelAssisted: false,
     createdAt: endedAt,

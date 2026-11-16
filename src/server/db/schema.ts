@@ -309,6 +309,8 @@ export const runs = pgTable(
       .notNull()
       .references(() => scenarioVersions.id),
     assignmentId: text("assignment_id").references(() => assignments.id),
+    /** Set on a what-if copy made from a completed run. Such runs never count towards results. */
+    explorationOf: text("exploration_of"),
     mode: text("mode").$type<"practice" | "assessment">().notNull(),
     status: text("status").$type<"active" | "paused" | "completed" | "abandoned">().notNull(),
     /** Snapshot of the reducer state after the last event; always reproducible from run_events. */
@@ -391,6 +393,10 @@ export const assessments = pgTable(
     competencies: jsonb("competencies").notNull(),
     flags: jsonb("flags").notNull(),
     modelAssisted: boolean("model_assisted").notNull().default(false),
+    /** True for the result of a what-if exploration. Excluded from progress and reporting. */
+    exploration: boolean("exploration").notNull().default(false),
+    /** When the learner first opened this result (the ReviewOutcome action). */
+    reviewedAt: ts("reviewed_at"),
     coaching: jsonb("coaching"),
     createdAt: createdAt(),
   },

@@ -42,7 +42,8 @@ export async function reviewData(actor: Actor, runId: string) {
       criteria,
       competencies: a.competencies as AssessmentResult["competencies"],
     };
-    coaching = await coach(def, result, { traceId: run.traceId, orgId: actor.orgId, runId, scenarioId: run.scenarioId });
+    // Stored results from before signals and findings existed lack those fields; coaching does not read them.
+    coaching = await coach(def, result as unknown as AssessmentResult, { traceId: run.traceId, orgId: actor.orgId, runId, scenarioId: run.scenarioId });
     await db
       .update(schema.assessments)
       .set({ coaching, modelAssisted: coaching.source === "model" })

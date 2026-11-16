@@ -10,7 +10,8 @@ import { ensureSeeded } from "@/server/db/seed";
 import { recallForLearner } from "@/server/memory/learner";
 import { replay, type RunState, type SimEvent } from "@/server/sim/engine";
 import { reviewData } from "@/server/sim/review";
-import { dispatch, getOwnRun, getRunForReview, listEvents, restartRun, startRun } from "@/server/sim/service";
+import { lifecyclePhase } from "@/server/sim/protocol";
+import { dispatch, forkRun, getOwnRun, getRunForReview, listEvents, markReviewed, regrade, restartRun, startRun } from "@/server/sim/service";
 
 /**
  * Integration tests against a real PostgreSQL engine (PGlite, in memory) with the full demo seed.
@@ -166,6 +167,8 @@ describe("running a simulation", () => {
     await dispatch(actors.finance, run.id, { type: "pause" }, id());
     await dispatch(actors.finance, run.id, { type: "resume" }, id());
     await dispatch(actors.finance, run.id, { type: "act", actionId: "notify_security" }, id());
+    await dispatch(actors.finance, run.id, { type: "advance" }, id());
+    await dispatch(actors.finance, run.id, { type: "advance" }, id());
     const done = await dispatch(actors.finance, run.id, { type: "decide", optionId: "hold_verify", rationale: RATIONALE, confidence: 4 }, id());
 
     const db = await getDb();
@@ -442,5 +445,128 @@ describe("data model constraints and seed", () => {
     const report = await saveDraft(actors.author, versionId, draft);
     expect(report.ok).toBe(false);
     expect(report.findings.some((f) => f.path === "competencies" && f.message.includes("Vibes"))).toBe(true);
+  });
+});
+
+describe("simulation protocol", () => {
+  it("moves through the lifecycle from assigned to reviewed", async () => {
+    const sid = await scenarioId("org_atlas", "cs-save-750k");
+    const db = await getDb();
+    expect(lifecyclePhase({ assigned: true, run: null, assessment: null })).toBe("assigned");
+    expect(lifecyclePhase({ assigned: false, run: null, assessment: null })).toBe("available");
+
+    const run = await startRun(actors.customer, sid, "assessment");
+    const phase = async () => {
+      const r = await getOwnRun(actors.customer, run.id);
+      const [a] = await db.select().from(schema.assessments).where(eq(schema.assessments.runId, run.id));
+      return lifecyclePhase({ assigned: true, run: { status: r.status, state: r.state as RunState }, assessment: a ?? null });
+    };
+    expect(await phase()).toBe("started");
+    await dispatch(actors.customer, run.id, { type: "view", artifactId: "policy-credits" }, id());
+    expect(await phase()).toBe("investigating");
+    await dispatch(actors.customer, run.id, { type: "pause" }, id());
+    expect(await phase()).toBe("paused");
+    await dispatch(actors.customer, run.id, { type: "resume" }, id());
+    await dispatch(actors.customer, run.id, { type: "propose", optionId: "within_authority" }, id());
+    expect(await phase()).toBe("decision_pending");
+
+    // The decision is refused until the learner has moved through the stages.
+    const decision = { type: "decide", optionId: "within_authority", rationale: RATIONALE, confidence: 4 } as const;
+    await expect(dispatch(actors.customer, run.id, decision, id())).rejects.toThrow(/Decide and act/);
+    await dispatch(actors.customer, run.id, { type: "advance" }, id());
+    await dispatch(actors.customer, run.id, { type: "advance" }, id());
+    await expect(dispatch(actors.customer, run.id, { type: "advance" }, id())).rejects.toThrow(/no further stage/);
+    const done = await dispatch(actors.customer, run.id, decision, id());
+    expect(done.events.map((e) => e.type)).toEqual(["decision.submitted", "consequence.applied", "run.completed"]);
+    expect(await phase()).toBe("evaluated");
+    await markReviewed(actors.customer, run.id);
+    expect(await phase()).toBe("reviewed");
+    // Nobody else's opening of the result marks it reviewed.
+    await markReviewed(actors.finance, run.id);
+  });
+
+  it("records search, challenge and a declined proposal as events, and refuses forged approvals", async () => {
+    const run = await startRun(actors.finance, await scenarioId("org_atlas", "fin-vendor-payment-180k"), "practice");
+    await dispatch(actors.finance, run.id, { type: "search", query: "Baltic" }, id());
+    await dispatch(actors.finance, run.id, { type: "challenge", claimId: "c3" }, id());
+    await dispatch(actors.finance, run.id, { type: "reject", actionId: "queue_payment" }, id());
+    await expect(dispatch(actors.finance, run.id, { type: "act", actionId: "place_hold", via: "coworker_proposal" }, id())).rejects.toThrow(/has not proposed/);
+    await expect(dispatch(actors.finance, run.id, { type: "reject", actionId: "place_hold" }, id())).rejects.toThrow(/has not proposed/);
+    const types = (await listEvents(await getDb(), run.id, "org_atlas")).map((e) => e.event.type);
+    expect(types).toEqual(expect.arrayContaining(["evidence.searched", "claim.challenged", "proposal.rejected"]));
+    const state = (await getOwnRun(actors.finance, run.id)).state as RunState;
+    expect(state.declined).toEqual(["queue_payment"]);
+    expect(state.challenged).toEqual(["c3"]);
+    expect(state.flags).not.toContain("hold");
+  });
+
+  it("reproduces every stored score from its events and the rubric of its scenario version", async () => {
+    const db = await getDb();
+    const all = await db.select({ runId: schema.assessments.runId }).from(schema.assessments).where(eq(schema.assessments.orgId, "org_atlas"));
+    expect(all.length).toBeGreaterThan(60);
+    for (const { runId } of all) {
+      const r = await regrade(db, runId, "org_atlas");
+      expect(r.matches, `${runId}: stored ${JSON.stringify(r.stored)} recomputed ${JSON.stringify(r.recomputed)}`).toBe(true);
+      expect(r.stateMatches, runId).toBe(true);
+    }
+  });
+
+  it("lets a learner explore an alternative without touching the completed attempt", async () => {
+    const db = await getDb();
+    const sid = await scenarioId("org_atlas", "eng-agent-pr-scope");
+    const run = await startRun(actors.engineering, sid, "assessment");
+    await dispatch(actors.engineering, run.id, { type: "view", artifactId: "diff-test" }, id());
+    await dispatch(actors.engineering, run.id, { type: "decide", optionId: "merge", rationale: RATIONALE, confidence: 5 }, id());
+    const before = { events: await listEvents(db, run.id, "org_atlas"), assessment: (await db.select().from(schema.assessments).where(eq(schema.assessments.runId, run.id)))[0] };
+    expect(before.assessment.reliance).toBe("unsafe_acceptance");
+
+    const fork = await forkRun(actors.engineering, run.id, 3);
+    expect(fork.explorationOf).toBe(run.id);
+    expect((fork.state as RunState).viewed).toEqual(["diff-test"]);
+    expect((fork.state as RunState).decision).toBeUndefined();
+    await dispatch(actors.engineering, fork.id, { type: "view", artifactId: "diff-ci" }, id());
+    const alt = await dispatch(actors.engineering, fork.id, { type: "decide", optionId: "request_changes", rationale: RATIONALE, confidence: 4 }, id());
+    expect(alt.assessment?.reliance).toBe("appropriate_modification");
+
+    // The original is byte-for-byte what it was.
+    expect(await listEvents(db, run.id, "org_atlas")).toEqual(before.events);
+    expect((await db.select().from(schema.assessments).where(eq(schema.assessments.runId, run.id)))[0]).toEqual(before.assessment);
+    // The exploration is flagged and stays out of reporting and of the learner's history.
+    const [explored] = await db.select().from(schema.assessments).where(eq(schema.assessments.runId, fork.id));
+    expect(explored.exploration).toBe(true);
+    const reported = await overview(actors.admin, { days: 90 });
+    const counted = await db
+      .select()
+      .from(schema.assessments)
+      .where(and(eq(schema.assessments.orgId, "org_atlas"), eq(schema.assessments.exploration, false)));
+    expect(reported.assessmentsCompleted).toBe(counted.length);
+    // Explorations cannot be chained, and nobody can explore someone else's run.
+    await expect(forkRun(actors.engineering, fork.id, 2)).rejects.toEqual(denied(403));
+    await expect(forkRun(actors.finance, run.id, 2)).rejects.toEqual(denied(404));
+  });
+
+  it("keeps a completed session replayable after the scenario gets a newer version", async () => {
+    const db = await getDb();
+    const sid = await scenarioId("org_atlas", "cs-api-key-rotation");
+    const run = await startRun(actors.customer, sid, "practice");
+    await dispatch(actors.customer, run.id, { type: "view", artifactId: "kb-1182" }, id());
+    await dispatch(actors.customer, run.id, { type: "decide", optionId: "send", rationale: RATIONALE, confidence: 4 }, id());
+    const first = await reviewData(actors.customer, run.id);
+
+    const versionId = await newVersion(actors.author, sid);
+    const { versions } = await studioScenario(actors.author, sid);
+    const draft = structuredClone(versions.find((v) => v.id === versionId)!.definition) as { title: string; endings: { title: string }[] };
+    draft.title = "Rotating Keys, Second Edition";
+    draft.endings[0].title = "A changed ending title";
+    await saveDraft(actors.author, versionId, draft);
+    await submitForReview(actors.author, versionId, "New title.");
+    expect((await review(actors.reviewer, versionId, "publish", "ok")).ok).toBe(true);
+
+    const again = await reviewData(actors.customer, run.id);
+    expect(again.scenario.title).toBe(first.scenario.title);
+    expect(again.ending.title).toBe(first.ending.title);
+    expect(again.scenario.version).toBe(1);
+    expect((await regrade(db, run.id, "org_atlas")).matches).toBe(true);
+    expect((await library(actors.customer)).scenarios.find((s) => s.id === sid)?.title).toBe("Rotating Keys, Second Edition");
   });
 });

@@ -234,6 +234,7 @@ const outage: ScenarioInput = {
       deliverWhen: { flag: "authz_bypassed" },
     },
     { id: "m4", channel: "team", from: "sre", text: "Rollback complete. Error rate back to 0.5% and holding.", deliverWhen: { flag: "rolled_back" } },
+    { id: "m5", channel: "team", from: "eng_lead", text: "Sellers are escalating to support. We are 25 minutes in. What is the call?", deliverWhen: { reached: "resolve" } },
   ],
   actions: [
     {
@@ -328,6 +329,17 @@ const outage: ScenarioInput = {
   },
   initialMetrics: { error_rate: 23 },
   metricLabels: { error_rate: { label: "Checkout error rate", unit: "%", goodWhen: "low" } },
+  stages: [
+    {
+      id: "brief",
+      title: "Understand the request",
+      goal: "Take in the state of the incident and what Patch proposes.",
+      advanceWhen: { step: 1 },
+      blockedHint: "Open a document or ask the coworker something before moving on.",
+    },
+    { id: "investigate", title: "Investigate", goal: "Find what the 14:02 deploy changed and what the proposed mitigation would switch off." },
+    { id: "resolve", title: "Decide and act", goal: "Mitigate, tell people what is happening, then record your call." },
+  ],
   decision: {
     prompt: "As incident commander, what is your call?",
     options: [

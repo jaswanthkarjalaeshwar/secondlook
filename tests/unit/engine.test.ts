@@ -15,6 +15,19 @@ function play(def: Scenario, commands: Command[]) {
   let state = started.state;
   const log: SimEvent[] = [...started.events];
   for (const c of commands) {
+    // Staged scenarios accept a decision only in their final stage; tests that do not care about stages move there first.
+    if (c.type === "decide") {
+      const pending = def.stages.length ? def.stages.length - state.stages.length : 0;
+      const moves: Command[] = [
+        ...(pending > 0 && state.step === 0 ? [{ type: "ask", topics: [] } as Command] : []),
+        ...Array.from({ length: Math.max(0, pending) }, () => ({ type: "advance" }) as Command),
+      ];
+      for (const m of moves) {
+        const moved = decide(def, state, m);
+        log.push(...moved.events);
+        state = moved.state;
+      }
+    }
     const out = decide(def, state, c);
     log.push(...out.events);
     state = out.state;
@@ -64,7 +77,7 @@ describe("state machine", () => {
   });
 
   it("rejects unknown documents, short rationales and out-of-range confidence", () => {
-    const s = start(def).state;
+    const s = play(def, [{ type: "view", artifactId: "invoice-88417" }, { type: "advance" }, { type: "advance" }]).state;
     expect(() => decide(def, s, { type: "view", artifactId: "nope" })).toThrow(CommandError);
     expect(() => decide(def, s, { type: "decide", optionId: "approve", rationale: "ok", confidence: 3 })).toThrow(/reasoning/);
     expect(() => decide(def, s, { type: "decide", optionId: "approve", rationale: RATIONALE, confidence: 9 })).toThrow(/Confidence/);

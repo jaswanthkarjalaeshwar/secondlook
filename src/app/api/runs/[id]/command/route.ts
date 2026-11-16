@@ -4,29 +4,17 @@ import { AuthError } from "@/server/auth/permissions";
 import { allow } from "@/server/auth/ratelimit";
 import { requireActorApi } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
-import type { RunState } from "@/server/sim/engine";
+import { searchArtifacts, type RunState } from "@/server/sim/engine";
+import { commandSchema } from "@/server/sim/protocol";
 import { CommandError, dispatch, listEvents } from "@/server/sim/service";
 import { buildTimeline } from "@/server/sim/timeline";
 import { artifactFor, toLearnerView } from "@/server/sim/view";
 
-const body = z.object({
-  commandId: z.string().min(8).max(64),
-  command: z.discriminatedUnion("type", [
-    z.object({ type: z.literal("view"), artifactId: z.string().max(80) }),
-    z.object({
-      type: z.literal("act"),
-      actionId: z.string().max(80),
-      input: z.union([z.string().max(4000), z.number()]).optional(),
-      via: z.enum(["learner", "coworker_proposal"]).optional(),
-    }),
-    z.object({ type: z.literal("terminal"), command: z.string().max(200) }),
-    z.object({ type: z.literal("read"), messageId: z.string().max(80) }),
-    z.object({ type: z.literal("mark"), claimId: z.string().max(80), verdict: z.enum(["supported", "contradicted", "unsure"]), artifactIds: z.array(z.string().max(80)).max(12) }),
-    z.object({ type: z.literal("decide"), optionId: z.string().max(80), rationale: z.string().max(6000), confidence: z.number().int() }),
-    z.object({ type: z.literal("pause") }),
-    z.object({ type: z.literal("resume") }),
-  ]),
-});
+/**
+ * The one endpoint that changes a simulation. It accepts the protocol's command shapes
+ * (src/server/sim/protocol.ts) and nothing else: there is no field for status, score or ending.
+ */
+const body = z.object({ commandId: z.string().min(8).max(64), command: commandSchema });
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
@@ -55,6 +43,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       artifact: command.type === "view" ? artifactFor(out.def, state, command.artifactId) : null,
       notes: out.events.flatMap((e) => (e.type === "action.performed" ? e.notes : [])),
       terminalOutput,
+      searchResults: command.type === "search" ? searchArtifacts(out.def, state, command.query) : null,
       timeline: buildTimeline(out.def, events, false),
       completed: state.status === "completed",
     });

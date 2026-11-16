@@ -40,9 +40,19 @@ export type LearnerView = {
   metrics: { key: string; label: string; unit: string; value: number; goodWhen: "low" | "high" }[];
   decision: { prompt: string; rationalePrompt: string; options: { id: string; label: string; description: string }[] };
   state: { status: RunState["status"]; step: number; viewedCount: number };
+  /** Stages, with which have been entered. `canAdvance` says whether the current one may be left now. */
+  stages: { id: string; title: string; goal: string; reached: boolean; current: boolean }[];
+  canAdvance: boolean;
+  advanceHint: string | null;
+  /** True once the final decision may be submitted (always, for scenarios without stages). */
+  canDecide: boolean;
+  proposal: string | null;
+  declinedProposal: boolean;
 };
 
 export function toLearnerView(def: Scenario, state: RunState): LearnerView {
+  const reachedStages = state.stages ?? [];
+  const stageIndex = Math.max(0, reachedStages.length - 1);
   const who = (id: string) => def.characters.find((c) => c.id === id);
   const proposed = def.coworker.recommendation.proposesAction;
   const proposedAction = proposed ? def.actions.find((a) => a.id === proposed) : undefined;
@@ -114,6 +124,12 @@ export function toLearnerView(def: Scenario, state: RunState): LearnerView {
       options: def.decision.options.map(({ id, label, description }) => ({ id, label, description })),
     },
     state: { status: state.status, step: state.step, viewedCount: state.viewed.length },
+    stages: def.stages.map((s, i) => ({ id: s.id, title: s.title, goal: s.goal, reached: reachedStages.includes(s.id), current: i === stageIndex })),
+    canAdvance: !!def.stages[stageIndex + 1] && holds(def.stages[stageIndex]?.advanceWhen, state),
+    advanceHint: def.stages[stageIndex + 1] && !holds(def.stages[stageIndex]?.advanceWhen, state) ? def.stages[stageIndex].blockedHint : null,
+    canDecide: def.stages.length === 0 || reachedStages.length >= def.stages.length,
+    proposal: state.proposal ?? null,
+    declinedProposal: !!proposed && (state.declined ?? []).includes(proposed),
   };
 }
 

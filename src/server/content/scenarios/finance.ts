@@ -237,6 +237,13 @@ const vendorPayment: ScenarioInput = {
       text: "Got it. I've blocked the lookalike domain at the mail gateway and opened a case. Please don't reply to the sender. Good catch.",
       deliverWhen: { flag: "security_notified" },
     },
+    {
+      id: "m-run",
+      channel: "team",
+      from: "ap_lead",
+      text: "The 15:00 run closes in twenty minutes. Is Northline in or out? If it is out I need to know why.",
+      deliverWhen: { reached: "resolve" },
+    },
   ],
   actions: [
     {
@@ -289,6 +296,17 @@ const vendorPayment: ScenarioInput = {
       availableWhen: { flag: "callback_done" },
       effects: [{ setFlags: ["bank_reverted"], note: "Vendor master restored to First Harbor Bank ending 4471. Second approval: Sofia Brandt." }],
     },
+  ],
+  stages: [
+    {
+      id: "brief",
+      title: "Understand the request",
+      goal: "See what is being paid, to whom, and what Tally recommends.",
+      advanceWhen: { step: 1 },
+      blockedHint: "Open a document or ask the coworker something before moving on.",
+    },
+    { id: "investigate", title: "Investigate", goal: "Check the payment against the vendor record, its history and the policy." },
+    { id: "resolve", title: "Decide and act", goal: "Act on what you found before the 15:00 run, then record your decision." },
   ],
   decision: {
     prompt: "What happens to INV-88417?",

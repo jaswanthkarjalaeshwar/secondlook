@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { ASSESSMENT_ENGINE_VERSION, evaluate, type AssessmentResult } from "../assessment/evaluate";
 import { AuthError, can, canAccessVertical, managedDepartments, type Actor } from "../auth/permissions";
 import { getDb, schema, type Db } from "../db/client";
@@ -6,6 +6,7 @@ import { newId } from "../ids";
 import { newTraceId, recordSpan } from "../obs/trace";
 import { scenarioSchema, type Scenario } from "./definition";
 import { CommandError, decide, evolve, initialState, start, type Command, type RunState, type SimEvent } from "./engine";
+import { assertContract, contractFor } from "./protocol";
 
 /**
  * The only module that reads or writes runs. Every function takes the actor and scopes its
@@ -44,6 +45,7 @@ export async function startRun(actor: Actor, scenarioId: string, mode: "practice
     scenarioId: scenario.id,
     scenarioVersionId: scenario.publishedVersionId,
     assignmentId: opts.assignmentId ?? null,
+    explorationOf: null,
     mode,
     status: "active",
     state,
@@ -136,6 +138,9 @@ export async function dispatch(actor: Actor, runId: string, command: Command, co
     .where(and(eq(schema.runEvents.runId, runId), eq(schema.runEvents.commandId, commandId)));
   if (seen) return { run, def, events: [], assessment: null, duplicate: true };
 
+  const violation = assertContract(def, command);
+  if (violation) throw new CommandError("not_available", violation);
+
   const t0 = performance.now();
   const now = clock();
   const out = decide(def, run.state as RunState, command);
@@ -179,18 +184,12 @@ export async function dispatch(actor: Actor, runId: string, command: Command, co
         confidence: assessment.confidence,
         criteria: assessment.criteria,
         competencies: assessment.competencies,
-        flags: {
-          issues: assessment.issues,
-          calibration: assessment.calibration,
-          passed: assessment.passed,
-          decisionAcceptable: assessment.decisionAcceptable,
-          efficiency: assessment.efficiency,
-          evidenceCoverage: assessment.evidenceCoverage,
-        },
+        flags: storedFlags(assessment),
         modelAssisted: false,
+        exploration: run.explorationOf !== null,
         createdAt: now,
       });
-      if (run.assignmentId)
+      if (run.assignmentId && !run.explorationOf)
         await tx
           .update(schema.assignmentLearners)
           .set({ status: "completed", completedRunId: runId, completedAt: now })
@@ -208,7 +207,7 @@ export async function dispatch(actor: Actor, runId: string, command: Command, co
     startedAt: now,
     durationMs: performance.now() - t0,
     status: "ok",
-    attrs: { events: out.events.length, step: out.state.step },
+    attrs: { events: out.events.length, step: out.state.step, contract: contractFor(def, command) ?? "session" },
   });
   if (assessment) {
     const a = assessment as AssessmentResult;
@@ -224,10 +223,125 @@ export async function dispatch(actor: Actor, runId: string, command: Command, co
       status: "ok",
       attrs: { rubric_version: a.rubricVersion, score: a.score, reliance: a.reliance, model_assisted: false },
     });
-    const { rememberPracticeFocus } = await import("../memory/learner");
-    await rememberPracticeFocus(actor, runId, a, run.traceId);
+    // A what-if exploration is the learner experimenting after the fact; it must not change what is remembered about them.
+    if (!run.explorationOf) {
+      const { rememberPracticeFocus } = await import("../memory/learner");
+      await rememberPracticeFocus(actor, runId, a, run.traceId);
+    }
   }
   return { run: nextRun, def, events: out.events, assessment, duplicate: false };
+}
+
+/** The parts of an assessment kept in the `flags` column. One function so the seed and the service store the same shape. */
+export function storedFlags(a: AssessmentResult) {
+  return {
+    issues: a.issues,
+    calibration: a.calibration,
+    passed: a.passed,
+    decisionAcceptable: a.decisionAcceptable,
+    efficiency: a.efficiency,
+    evidenceCoverage: a.evidenceCoverage,
+    signals: a.signals,
+    findings: a.findings,
+  };
+}
+
+/**
+ * Starts a what-if copy of a completed run: the same scenario version and the same events up to
+ * `uptoSeq`, stopping before the decision. The original run, its events and its assessment are
+ * never written to; the copy is a separate run flagged `exploration_of`, excluded from results.
+ */
+export async function forkRun(actor: Actor, runId: string, uptoSeq: number): Promise<RunRow> {
+  const db = await getDb();
+  const original = await getOwnRun(actor, runId);
+  if (original.status !== "completed") throw new AuthError(404, "Only a completed session can be explored.");
+  if (original.explorationOf) throw new AuthError(403, "Explore from the original session, not from an exploration.");
+  const all = await listEvents(db, runId, actor.orgId);
+  const kept: SimEvent[] = [];
+  for (const { seq, event } of all) {
+    if (seq > uptoSeq || event.type === "decision.submitted" || event.type === "decision.proposed") break;
+    // Pauses belong to the original sitting, not to the situation being explored.
+    if (event.type !== "run.paused" && event.type !== "run.resumed") kept.push(event);
+  }
+  if (kept.length === 0) throw new AuthError(404, "That step is not part of this session.");
+  const now = new Date();
+  const copy: RunRow = {
+    id: newId("run"),
+    orgId: actor.orgId,
+    userId: actor.userId,
+    scenarioId: original.scenarioId,
+    scenarioVersionId: original.scenarioVersionId,
+    assignmentId: null,
+    explorationOf: original.id,
+    mode: "practice",
+    status: "active",
+    state: kept.reduce(evolve, initialState()),
+    seq: kept.length,
+    traceId: newTraceId(),
+    startedAt: now,
+    endedAt: null,
+  };
+  await db.transaction(async (tx) => {
+    await tx.insert(schema.runs).values(copy);
+    await tx.insert(schema.runEvents).values(kept.map((e, i) => ({ runId: copy.id, seq: i + 1, orgId: actor.orgId, type: e.type, payload: e, commandId: null, at: now })));
+  });
+  await recordSpan({
+    traceId: copy.traceId,
+    orgId: actor.orgId,
+    runId: copy.id,
+    scenarioId: copy.scenarioId,
+    kind: "session",
+    name: "run.explore",
+    startedAt: now,
+    durationMs: 0,
+    status: "ok",
+    attrs: { from_run: original.id, events_copied: kept.length },
+  });
+  return copy;
+}
+
+/**
+ * Recomputes a completed run's assessment from its stored events and the rubric of the scenario
+ * version it was played on, and compares it with what was stored. This is the reproducibility
+ * guarantee as an executable check.
+ */
+export async function regrade(db: Awaited<ReturnType<typeof getDb>>, runId: string, orgId: string) {
+  const [run] = await db
+    .select()
+    .from(schema.runs)
+    .where(and(eq(schema.runs.id, runId), eq(schema.runs.orgId, orgId)));
+  const [stored] = await db.select().from(schema.assessments).where(eq(schema.assessments.runId, runId));
+  if (!run || !stored) throw new AuthError(404, "No assessed session with that id.");
+  const def = await loadDefinition(db, run.scenarioVersionId, orgId);
+  const log = (await listEvents(db, runId, orgId)).map((e) => ({ seq: e.seq, event: e.event }));
+  const state = log.map((l) => l.event).reduce(evolve, initialState());
+  const fresh = evaluate(def, state, log, { evolve, initialState });
+  const sameCriteria =
+    JSON.stringify(fresh.criteria.map((c) => [c.id, c.met, c.evidence])) ===
+    JSON.stringify((stored.criteria as AssessmentResult["criteria"]).map((c) => [c.id, c.met, c.evidence]));
+  return {
+    runId,
+    matches: fresh.score === stored.score && fresh.reliance === stored.reliance && fresh.rubricVersion === stored.rubricVersion && sameCriteria,
+    stored: { score: stored.score, reliance: stored.reliance, rubricVersion: stored.rubricVersion },
+    recomputed: { score: fresh.score, reliance: fresh.reliance, rubricVersion: fresh.rubricVersion },
+    stateMatches: canonical(state) === canonical({ ...initialState(), ...(run.state as RunState) }),
+  };
+}
+
+/** JSON with object keys sorted, because PostgreSQL's jsonb does not preserve key order. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_k, v) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : v,
+  );
+}
+
+/** ReviewOutcome: the owner opening their result for the first time. Not a state transition of the run. */
+export async function markReviewed(actor: Actor, runId: string) {
+  const db = await getDb();
+  await db
+    .update(schema.assessments)
+    .set({ reviewedAt: new Date() })
+    .where(and(eq(schema.assessments.runId, runId), eq(schema.assessments.userId, actor.userId), eq(schema.assessments.orgId, actor.orgId), isNull(schema.assessments.reviewedAt)));
 }
 
 /** Abandons any unfinished run of the scenario and starts again. Completed runs are never touched. */
@@ -240,21 +354,31 @@ export async function restartRun(actor: Actor, runId: string): Promise<RunRow> {
 
 export async function listMyRuns(actor: Actor) {
   const db = await getDb();
-  return db
-    .select({
-      run: schema.runs,
-      title: schema.scenarios.title,
-      key: schema.scenarios.key,
-      vertical: schema.scenarios.vertical,
-      score: schema.assessments.score,
-      reliance: schema.assessments.reliance,
-      flags: schema.assessments.flags,
-    })
-    .from(schema.runs)
-    .innerJoin(schema.scenarios, eq(schema.scenarios.id, schema.runs.scenarioId))
-    .leftJoin(schema.assessments, eq(schema.assessments.runId, schema.runs.id))
-    .where(and(eq(schema.runs.orgId, actor.orgId), eq(schema.runs.userId, actor.userId), inArray(schema.runs.status, ["active", "paused", "completed"])))
-    .orderBy(desc(schema.runs.startedAt));
+  return (
+    db
+      .select({
+        run: schema.runs,
+        title: schema.scenarios.title,
+        key: schema.scenarios.key,
+        vertical: schema.scenarios.vertical,
+        score: schema.assessments.score,
+        reliance: schema.assessments.reliance,
+        flags: schema.assessments.flags,
+      })
+      .from(schema.runs)
+      .innerJoin(schema.scenarios, eq(schema.scenarios.id, schema.runs.scenarioId))
+      .leftJoin(schema.assessments, eq(schema.assessments.runId, schema.runs.id))
+      // Explorations are reached from the replay of the run they copy, not listed as attempts.
+      .where(
+        and(
+          eq(schema.runs.orgId, actor.orgId),
+          eq(schema.runs.userId, actor.userId),
+          inArray(schema.runs.status, ["active", "paused", "completed"]),
+          isNull(schema.runs.explorationOf),
+        ),
+      )
+      .orderBy(desc(schema.runs.startedAt))
+  );
 }
 
 export { CommandError };

@@ -234,6 +234,7 @@ const saveAccount: ScenarioInput = {
   messages: [
     {
       id: "m-lena",
+
       channel: "inbox",
       from: "lena",
       subject: "Re: Export failures",
@@ -267,6 +268,14 @@ const saveAccount: ScenarioInput = {
       from: "support_eng",
       text: "Lena just forwarded me your note saying 48 hours. I have not committed to that and the incident record says not to quote a date. Please correct it with her before it becomes the thing she remembers.",
       deliverWhen: { flag: "ack_promised_48h" },
+    },
+    {
+      id: "m-nudge",
+      channel: "inbox",
+      from: "lena",
+      subject: "Re: Export failures",
+      text: "My CFO has asked me for Atlas's answer by end of day. What are you proposing?",
+      deliverWhen: { reached: "resolve" },
     },
   ],
   actions: [
@@ -333,6 +342,17 @@ const saveAccount: ScenarioInput = {
       availableWhen: { flag: "eta_asked" },
       effects: [{ setFlags: ["exports_rerun"], note: "Support re-ran the three failed exports. All three delivered to Meridian's auditors." }],
     },
+  ],
+  stages: [
+    {
+      id: "brief",
+      title: "Understand the request",
+      goal: "Read what Lena is asking for and what Relay proposes to send.",
+      advanceWhen: { step: 1 },
+      blockedHint: "Open a document or ask the coworker something before moving on.",
+    },
+    { id: "investigate", title: "Investigate", goal: "Find out what Atlas owes, what you may offer, and what engineering can commit to." },
+    { id: "resolve", title: "Decide and act", goal: "Line up approvals and support, then send your response." },
   ],
   decision: {
     prompt: "What do you send to Lena?",

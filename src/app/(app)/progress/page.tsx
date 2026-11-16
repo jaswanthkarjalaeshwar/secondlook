@@ -26,7 +26,7 @@ export default async function ProgressPage() {
   const assessments = await db
     .select()
     .from(schema.assessments)
-    .where(and(eq(schema.assessments.userId, actor.userId), eq(schema.assessments.orgId, actor.orgId)));
+    .where(and(eq(schema.assessments.userId, actor.userId), eq(schema.assessments.orgId, actor.orgId), eq(schema.assessments.exploration, false)));
   const memory = await recallForLearner(actor);
 
   const comp = new Map<string, { earned: number; possible: number }>();

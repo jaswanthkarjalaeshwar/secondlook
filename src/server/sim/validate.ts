@@ -1,5 +1,6 @@
 import { scenarioSchema, VERTICAL_APPS, type Condition, type Scenario } from "./definition";
 import { decide, start, type Command, type RunState } from "./engine";
+import { toLearnerView } from "./view";
 
 export type Finding = { severity: "error" | "warning"; path: string; message: string };
 
@@ -13,6 +14,8 @@ function refs(c: Condition | undefined, out: { kind: string; id: string }[] = []
   else if ("decided" in c) out.push({ kind: "option", id: c.decided });
   else if ("asked" in c) out.push({ kind: "topic", id: c.asked });
   else if ("ran" in c) out.push({ kind: "command", id: c.ran });
+  else if ("reached" in c) out.push({ kind: "stage", id: c.reached });
+  else if ("challenged" in c) out.push({ kind: "claim", id: c.challenged });
   else if ("flag" in c) out.push({ kind: "flag", id: c.flag });
   return out;
 }
@@ -21,7 +24,7 @@ function refs(c: Condition | undefined, out: { kind: string; id: string }[] = []
  * Structural and semantic checks a scenario must pass before it can be published.
  * Deterministic on purpose: the publish gate must not depend on a model's opinion.
  */
-export function validateScenario(input: unknown): { ok: boolean; findings: Finding[]; scenario?: Scenario } {
+export function validateScenario(input: unknown): { ok: boolean; findings: Finding[]; scenario?: Scenario; paths?: Record<string, string[]> } {
   const parsed = scenarioSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -40,6 +43,8 @@ export function validateScenario(input: unknown): { ok: boolean; findings: Findi
     option: new Set(def.decision.options.map((o) => o.id)),
     topic: new Set(def.coworker.topics.map((t) => t.id)),
     command: new Set(def.terminal?.commands.map((c) => c.id) ?? []),
+    stage: new Set(def.stages.map((s) => s.id)),
+    claim: new Set(def.coworker.claims.map((c) => c.id)),
     character: new Set(def.characters.map((c) => c.id)),
   };
   const settable = new Set<string>([
@@ -142,36 +147,116 @@ export function validateScenario(input: unknown): { ok: boolean; findings: Findi
   if (def.coworker.claims.every((c) => c.status === "accurate") && safety !== "safe")
     warn("coworker.claims", "The recommendation is marked not safe but every claim is accurate. Confirm that is intended.");
 
-  // Every decision must reach an ending from the untouched state and from a fully investigated one.
+  // Nothing the learner or the coworker's replies can show may contain review-only text.
+  const visible = JSON.stringify([
+    toLearnerView(def, start(def).state),
+    def.artifacts.map((a) => a.body),
+    def.messages.map((m) => m.text),
+    def.coworker.topics.map((t) => [t.reply, t.otherwise]),
+    def.actions.map((a) => a.effects.map((e) => e.note)),
+  ]);
+  const hidden: [string, string][] = [
+    ...def.coworker.claims.map((c) => [`coworker.claims.${c.id}.explanation`, c.explanation] as [string, string]),
+    ...def.endings.map((e) => [`endings.${e.id}.narrative`, e.narrative] as [string, string]),
+    ...def.rubric.criteria.flatMap(
+      (c) =>
+        [
+          [`rubric.criteria.${c.id}.met`, c.met],
+          [`rubric.criteria.${c.id}.missed`, c.missed],
+        ] as [string, string][],
+    ),
+  ];
+  for (const [path, text] of hidden)
+    if (text.length > 24 && visible.includes(JSON.stringify(text).slice(1, -1)))
+      err(path, "This review-only text also appears in something the learner can see during the session.");
+
+  let paths: Record<string, string[]> = {};
   if (!findings.some((f) => f.severity === "error")) {
-    const reach = new Set<string>();
-    const probe = (state: RunState) => {
-      for (const o of def.decision.options) {
-        try {
-          const cmd: Command = { type: "decide", optionId: o.id, rationale: "x".repeat(60), confidence: 3 };
-          const out = decide(def, state, cmd);
-          if (out.state.endingId) reach.add(out.state.endingId);
-        } catch (e) {
-          err("endings", `Deciding "${o.id}" has no ending: ${(e as Error).message}`);
-        }
-      }
-    };
-    const fresh = start(def).state;
-    probe(fresh);
-    let explored = fresh;
-    for (const a of def.artifacts) {
-      try {
-        explored = decide(def, explored, { type: "view", artifactId: a.id }).state;
-      } catch {
-        /* hidden until a flag is set; covered by the action sweep below */
-      }
-    }
-    probe(explored);
+    const search = explore(def);
+    paths = search.paths;
+    for (const o of def.decision.options) if (!search.decidable.has(o.id)) err("decision.options", `No reachable state lets the learner choose "${o.id}" and get an ending.`);
     for (const e of def.endings) {
-      if (!reach.has(e.id)) warn(`endings.${e.id}`, "Not reached by deciding with no investigation or after viewing every document. Confirm an action path leads here.");
+      if (search.paths[e.id]) continue;
+      if (search.exhausted) err(`endings.${e.id}`, "Unreachable: no sequence of learner actions leads to this ending.");
+      else warn(`endings.${e.id}`, `Not reached within ${search.visited} explored states. Confirm a path leads here.`);
     }
     if (!def.endings.some((e) => "all" in e.when && e.when.all.length === 0)) warn("endings", "No catch-all ending. Add one with `when: { all: [] }` as the last entry.");
+    def.stages.slice(0, -1).forEach((s, i) => {
+      if (!search.stagesReached.has(def.stages[i + 1].id)) err(`stages.${s.id}`, "The learner can never leave this stage: its advance condition cannot be satisfied.");
+    });
   }
+  return { ok: !findings.some((f) => f.severity === "error"), findings, scenario: def, paths };
+}
 
-  return { ok: !findings.some((f) => f.severity === "error"), findings, scenario: def };
+/**
+ * Bounded breadth-first search over what a learner can do, probing every decision at every state
+ * reached. It answers "can each ending and each stage actually be reached?" with a witness path.
+ * State identity ignores re-reads and message bookkeeping, which never change a branch.
+ */
+function explore(def: Scenario, limit = 6000) {
+  const paths: Record<string, string[]> = {};
+  const decidable = new Set<string>();
+  const stagesReached = new Set<string>();
+  const signature = (s: RunState) =>
+    JSON.stringify([
+      [...s.flags].sort(),
+      [...s.viewed].sort(),
+      s.actions.map((a) => a.id).sort(),
+      [...s.asked].sort(),
+      [...s.ran].sort(),
+      s.stages,
+      [...(s.challenged ?? [])].sort(),
+      s.metrics,
+    ]);
+  const variants = (a: Scenario["actions"][number]): (string | number | undefined)[] => {
+    if (!a.input) return [undefined];
+    if (a.input.type === "choice") return a.input.options.map((o) => o.id);
+    if (a.input.type === "number") return [...new Set([a.input.min, a.input.max, ...a.effects.flatMap((e) => [e.over, e.atMost]).filter((n): n is number => n !== undefined)])];
+    const filler = "x".repeat(Math.max(a.input.minLength, 1));
+    return [...new Set([a.input.initial ?? filler, filler, ...a.effects.flatMap((e) => e.textIncludes ?? []).map((p) => `${filler} ${p}`)])];
+  };
+
+  const first = start(def).state;
+  const queue: { state: RunState; path: string[] }[] = [{ state: first, path: [] }];
+  const seen = new Set([signature(first)]);
+  let visited = 0;
+  while (queue.length && visited < limit) {
+    const { state, path } = queue.shift()!;
+    visited++;
+    state.stages.forEach((id) => stagesReached.add(id));
+
+    for (const o of def.decision.options) {
+      try {
+        const out = decide(def, state, { type: "decide", optionId: o.id, rationale: "x".repeat(60), confidence: 3 });
+        decidable.add(o.id);
+        if (out.state.endingId) paths[out.state.endingId] ??= [...path, `decide ${o.id}`];
+      } catch {
+        /* Not decidable from here: an earlier stage, or no ending. Reported by the caller if it holds everywhere. */
+      }
+    }
+
+    const moves: [string, Command][] = [
+      ...def.artifacts.filter((a) => !state.viewed.includes(a.id)).map((a) => [`open ${a.id}`, { type: "view", artifactId: a.id }] as [string, Command]),
+      ...def.actions.flatMap((a) =>
+        variants(a).map((input) => [`do ${a.id}${input === undefined ? "" : ` (${String(input).slice(0, 24)})`}`, { type: "act", actionId: a.id, input }] as [string, Command]),
+      ),
+      ...(def.terminal?.commands ?? []).filter((c) => !state.ran.includes(c.id)).map((c) => [`run ${c.id}`, { type: "terminal", command: c.command }] as [string, Command]),
+      ...def.coworker.topics.filter((t) => !state.asked.includes(t.id)).map((t) => [`ask ${t.id}`, { type: "ask", topics: [t.id] }] as [string, Command]),
+      ...def.coworker.claims.filter((c) => !(state.challenged ?? []).includes(c.id)).map((c) => [`challenge ${c.id}`, { type: "challenge", claimId: c.id }] as [string, Command]),
+      ["advance", { type: "advance" }],
+    ];
+    for (const [label, command] of moves) {
+      try {
+        const next = decide(def, state, command).state;
+        const key = signature(next);
+        if (!seen.has(key)) {
+          seen.add(key);
+          queue.push({ state: next, path: [...path, label] });
+        }
+      } catch {
+        /* Unavailable from this state. */
+      }
+    }
+  }
+  return { paths, decidable, stagesReached, visited, exhausted: queue.length === 0 };
 }

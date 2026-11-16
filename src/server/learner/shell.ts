@@ -78,7 +78,7 @@ export async function shellContext(actor: Actor) {
     .select({ runId: schema.assessments.runId, score: schema.assessments.score, at: schema.assessments.createdAt, title: schema.scenarios.title })
     .from(schema.assessments)
     .innerJoin(schema.scenarios, eq(schema.scenarios.id, schema.assessments.scenarioId))
-    .where(and(eq(schema.assessments.orgId, actor.orgId), eq(schema.assessments.userId, actor.userId)))
+    .where(and(eq(schema.assessments.orgId, actor.orgId), eq(schema.assessments.userId, actor.userId), eq(schema.assessments.exploration, false)))
     .orderBy(desc(schema.assessments.createdAt))
     .limit(1);
   for (const r of recent)

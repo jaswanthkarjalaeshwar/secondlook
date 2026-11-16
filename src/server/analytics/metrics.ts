@@ -93,7 +93,8 @@ export async function overview(actor: Actor, filters: Filters): Promise<Overview
     ? await db
         .select()
         .from(schema.assessments)
-        .where(and(eq(schema.assessments.orgId, actor.orgId), inArray(schema.assessments.userId, ids)))
+        // What-if explorations are a learner experimenting after the fact; they are never reported.
+        .where(and(eq(schema.assessments.orgId, actor.orgId), inArray(schema.assessments.userId, ids), eq(schema.assessments.exploration, false)))
     : [];
   const inWindow = assessmentsAll.filter((a) => a.createdAt >= since && (!filters.mode || a.mode === filters.mode));
 

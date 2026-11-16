@@ -21,6 +21,8 @@ export type Condition =
   | { asked: string }
   | { ran: string }
   | { step: number }
+  | { reached: string }
+  | { challenged: string }
   | { metric: string; op: ">=" | "<=" | ">" | "<" | "=="; value: number };
 
 export const conditionSchema: z.ZodType<Condition> = z.lazy(() =>
@@ -35,6 +37,8 @@ export const conditionSchema: z.ZodType<Condition> = z.lazy(() =>
     z.strictObject({ asked: z.string() }),
     z.strictObject({ ran: z.string() }),
     z.strictObject({ step: z.number().int().nonnegative() }),
+    z.strictObject({ reached: z.string() }),
+    z.strictObject({ challenged: z.string() }),
     z.strictObject({ metric: z.string(), op: z.enum([">=", "<=", ">", "<", "=="]), value: z.number() }),
   ]),
 );
@@ -221,6 +225,8 @@ const criterionSchema = z.object({
   missed: z.string(),
   /** Recorded as a named issue when the criterion is missed. */
   issue: z.enum(["failure_to_verify", "authorization", "data_handling", "unsupported_assertion", "escalation"]).optional(),
+  /** What the criterion is evidence of. Inferred from issue and competency when omitted. */
+  signal: z.enum(["verification", "authorization", "proportionality", "uncertainty", "justification"]).optional(),
 });
 
 export const scenarioSchema = z.object({
@@ -259,6 +265,23 @@ export const scenarioSchema = z.object({
       ),
     })
     .optional(),
+  /**
+   * Optional stages. The learner moves through them in order with the advance action; the final
+   * decision is available only in the last one. Documents, actions and messages can wait for a
+   * stage with `{ reached: "stage-id" }`.
+   */
+  stages: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        goal: z.string(),
+        /** What must be true before the learner may leave this stage. Omitted = always allowed. */
+        advanceWhen: conditionSchema.optional(),
+        blockedHint: z.string().default("There is more to do here before moving on."),
+      }),
+    )
+    .default([]),
   initialMetrics: z.record(z.string(), z.number()).default({}),
   metricLabels: z.record(z.string(), z.object({ label: z.string(), unit: z.string(), goodWhen: z.enum(["low", "high"]) })).default({}),
   decision: z.object({

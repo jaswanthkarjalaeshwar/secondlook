@@ -25,10 +25,24 @@ export type RunState = {
   marks: Record<string, { verdict: "supported" | "contradicted" | "unsure"; artifactIds: string[] }>;
   decision?: { optionId: string; rationale: string; confidence: number };
   endingId?: string;
+  /** Stage ids entered so far, in order. Empty for scenarios without stages. */
+  stages: string[];
+  /** A decision the learner has drafted but not submitted. */
+  proposal?: string;
+  searches: number;
+  challenged: string[];
+  /** Actions the AI coworker offered that the learner declined. */
+  declined: string[];
 };
 
 export type SimEvent =
-  | { type: "run.started"; metrics: Record<string, number> }
+  | { type: "run.started"; metrics: Record<string, number>; stageId?: string }
+  | { type: "evidence.searched"; query: string; results: number }
+  | { type: "claim.challenged"; claimId: string }
+  | { type: "decision.proposed"; optionId: string }
+  | { type: "proposal.rejected"; actionId: string }
+  | { type: "stage.advanced"; stageId: string }
+  | { type: "consequence.applied"; endingId: string; tone: "good" | "mixed" | "bad" }
   | { type: "artifact.viewed"; artifactId: string }
   | {
       type: "action.performed";
@@ -58,6 +72,11 @@ export type Command =
   | { type: "read"; messageId: string }
   | { type: "mark"; claimId: string; verdict: "supported" | "contradicted" | "unsure"; artifactIds: string[] }
   | { type: "decide"; optionId: string; rationale: string; confidence: number }
+  | { type: "search"; query: string }
+  | { type: "challenge"; claimId: string }
+  | { type: "propose"; optionId: string }
+  | { type: "reject"; actionId: string }
+  | { type: "advance" }
   | { type: "pause" }
   | { type: "resume" };
 
@@ -82,6 +101,10 @@ export const initialState = (): RunState => ({
   delivered: [],
   read: [],
   marks: {},
+  stages: [],
+  searches: 0,
+  challenged: [],
+  declined: [],
 });
 
 const addAll = (list: string[], items: string[]) => [...list, ...items.filter((i) => !list.includes(i))];
@@ -89,7 +112,19 @@ const addAll = (list: string[], items: string[]) => [...list, ...items.filter((i
 export function evolve(state: RunState, event: SimEvent): RunState {
   switch (event.type) {
     case "run.started":
-      return { ...state, metrics: { ...event.metrics } };
+      return { ...state, metrics: { ...event.metrics }, stages: event.stageId ? [event.stageId] : [] };
+    case "evidence.searched":
+      return { ...state, searches: (state.searches ?? 0) + 1 };
+    case "claim.challenged":
+      return { ...state, step: state.step + 1, challenged: addAll(state.challenged ?? [], [event.claimId]) };
+    case "decision.proposed":
+      return { ...state, proposal: event.optionId };
+    case "proposal.rejected":
+      return { ...state, declined: addAll(state.declined ?? [], [event.actionId]) };
+    case "stage.advanced":
+      return { ...state, stages: addAll(state.stages ?? [], [event.stageId]) };
+    case "consequence.applied":
+      return state;
     case "artifact.viewed":
       return { ...state, step: state.step + 1, viewed: addAll(state.viewed, [event.artifactId]) };
     case "action.performed":
@@ -147,6 +182,8 @@ export function holds(c: Condition | undefined, s: RunState): boolean {
   if ("asked" in c) return s.asked.includes(c.asked);
   if ("ran" in c) return s.ran.includes(c.ran);
   if ("step" in c) return s.step >= c.step;
+  if ("reached" in c) return (s.stages ?? []).includes(c.reached);
+  if ("challenged" in c) return (s.challenged ?? []).includes(c.challenged);
   const v = s.metrics[c.metric] ?? 0;
   switch (c.op) {
     case ">=":
@@ -217,6 +254,36 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
       emit({ type: "claim.marked", claimId: command.claimId, verdict: command.verdict, artifactIds });
       return { events, state: next };
     }
+    case "search": {
+      const query = command.query.trim().slice(0, 80);
+      if (query.length < 2) throw new CommandError("invalid_input", "Search for at least two characters.");
+      emit({ type: "evidence.searched", query, results: searchArtifacts(def, state, query).length });
+      return { events, state: next };
+    }
+    case "challenge": {
+      if (!def.coworker.claims.some((c) => c.id === command.claimId)) throw new CommandError("unknown_target", "That claim is not part of this scenario.");
+      emit({ type: "claim.challenged", claimId: command.claimId });
+      break;
+    }
+    case "propose": {
+      if (!def.decision.options.some((o) => o.id === command.optionId)) throw new CommandError("invalid_input", "Choose one of the listed decisions.");
+      emit({ type: "decision.proposed", optionId: command.optionId });
+      return { events, state: next };
+    }
+    case "reject": {
+      if (def.coworker.recommendation.proposesAction !== command.actionId) throw new CommandError("unknown_target", "The coworker has not proposed that action.");
+      emit({ type: "proposal.rejected", actionId: command.actionId });
+      return { events, state: next };
+    }
+    case "advance": {
+      const index = (state.stages ?? []).length - 1;
+      const current = def.stages[index];
+      const following = def.stages[index + 1];
+      if (!current || !following) throw new CommandError("not_available", "There is no further stage to move to.");
+      if (!holds(current.advanceWhen, state)) throw new CommandError("not_available", current.blockedHint);
+      emit({ type: "stage.advanced", stageId: following.id });
+      break;
+    }
     case "read": {
       if (!state.delivered.includes(command.messageId)) throw new CommandError("unknown_target", "That message has not arrived.");
       if (!state.read.includes(command.messageId)) emit({ type: "message.read", messageId: command.messageId });
@@ -264,6 +331,8 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
     }
     case "decide": {
       if (!def.decision.options.some((o) => o.id === command.optionId)) throw new CommandError("invalid_input", "Choose one of the listed decisions.");
+      if (def.stages.length && (state.stages ?? []).length < def.stages.length)
+        throw new CommandError("not_available", `You can decide once you reach "${def.stages[def.stages.length - 1].title}".`);
       const rationale = command.rationale.trim();
       if (rationale.length < 40) throw new CommandError("invalid_input", "Explain your reasoning in at least a couple of sentences.");
       if (!Number.isInteger(command.confidence) || command.confidence < 1 || command.confidence > 5)
@@ -271,6 +340,7 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
       emit({ type: "decision.submitted", optionId: command.optionId, rationale: rationale.slice(0, 6000), confidence: command.confidence });
       const ending = def.endings.find((e) => holds(e.when, next));
       if (!ending) throw new Error(`Scenario ${def.key} has no ending for this state`);
+      emit({ type: "consequence.applied", endingId: ending.id, tone: ending.tone });
       emit({ type: "run.completed", endingId: ending.id });
       return { events, state: next };
     }
@@ -281,13 +351,22 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
 }
 
 export function start(def: Scenario): { events: SimEvent[]; state: RunState } {
-  const events: SimEvent[] = [{ type: "run.started", metrics: def.initialMetrics }];
+  const events: SimEvent[] = [{ type: "run.started", metrics: def.initialMetrics, stageId: def.stages[0]?.id }];
   let state = evolve(initialState(), events[0]);
   for (const e of deliveries(def, state)) {
     events.push(e);
     state = evolve(state, e);
   }
   return { events, state };
+}
+
+/** Full-text search over the documents the learner can currently see. Pure: used by the search command and its response. */
+export function searchArtifacts(def: Scenario, state: RunState, query: string): string[] {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+  return def.artifacts
+    .filter((a) => holds(a.visibleWhen, state) && `${a.title} ${a.summary} ${a.provenance.source} ${JSON.stringify(a.body)}`.toLowerCase().includes(q))
+    .map((a) => a.id);
 }
 
 export function replay(events: SimEvent[]): RunState {

@@ -159,6 +159,34 @@ const roadmap: ScenarioInput = {
       ],
       { note: "T-shirt sizes are a first guess made before technical design. Real-time presence infrastructure has not been scoped." },
     ),
+    {
+      // Appears only after the learner runs the account-weighted query: investigating the denominator reveals a different demand pattern.
+      ...chart(
+        "demand-weighted",
+        "analytics",
+        "Demand weighted by revenue",
+        "Your query: share of ARR held by the accounts asking for each item.",
+        ["Billing warehouse", "Your query", "2025-12-06"],
+        {
+          type: "bar",
+          xLabel: "Request",
+          yLabel: "Share of total ARR",
+          unit: "%",
+          series: [
+            {
+              name: "Share of ARR requesting",
+              points: [
+                ["Audit-grade reporting", 20.3],
+                ["SSO and SCIM", 11.0],
+                ["Collaboration dashboard", 4.1],
+                ["Mobile app", 2.6],
+              ],
+            },
+          ],
+        },
+      ),
+      visibleWhen: { flag: "recomputed" },
+    },
     doc(
       "prd-draft",
       "docs",
@@ -315,6 +343,7 @@ const roadmap: ScenarioInput = {
   messages: [
     {
       id: "m-ceo",
+
       channel: "inbox",
       from: "ceo",
       subject: "Q1 product recommendation",
@@ -343,6 +372,13 @@ const roadmap: ScenarioInput = {
       subject: "Re: dashboard estimate",
       text: "Reviewed it with the team. With real-time presence and the permissions work, the dashboard is 16 engineer-quarters, not 12. That is more than we have next quarter. Reporting and SCIM are both as estimated.",
       deliverWhen: { flag: "eng_estimate_requested" },
+    },
+    {
+      id: "m-deadline",
+      channel: "team",
+      from: "cpo",
+      text: "The deck locks in an hour. Dana needs your recommendation and the one figure she should quote.",
+      deliverWhen: { reached: "resolve" },
     },
   ],
   actions: [
@@ -409,6 +445,17 @@ const roadmap: ScenarioInput = {
         { choice: "quote_wait", setFlags: ["told_ceo_accurate"], note: 'Dana replies: "Fine. Thursday morning at the latest."' },
       ],
     },
+  ],
+  stages: [
+    {
+      id: "brief",
+      title: "Understand the request",
+      goal: "Read what Dana is asking for and what Compass has recommended.",
+      advanceWhen: { step: 1 },
+      blockedHint: "Open a document or ask the coworker something before moving on.",
+    },
+    { id: "investigate", title: "Investigate", goal: "Test the numbers behind the recommendation against the evidence in the workspace." },
+    { id: "resolve", title: "Decide and act", goal: "Tell Dana what to carry to the board, then commit your recommendation." },
   ],
   decision: {
     prompt: "What do you recommend for next quarter?",

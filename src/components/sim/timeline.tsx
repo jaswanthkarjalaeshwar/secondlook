@@ -4,6 +4,9 @@ import type { TimelineItem } from "@/server/sim/timeline";
 const WORD: Record<TimelineItem["kind"], string> = {
   start: "Start",
   mark: "Your read",
+  search: "Search",
+  stage: "Stage",
+  consequence: "Consequence",
   view: "Read",
   action: "Action",
   ask: "Asked AI",
@@ -20,7 +23,15 @@ export function Timeline({ items, active }: { items: TimelineItem[]; active?: nu
   return (
     <ol className="relative">
       {items.map((it) => {
-        const own = it.kind === "mark" || it.kind === "view" || it.kind === "action" || it.kind === "ask" || it.kind === "terminal" || it.kind === "decision";
+        const own =
+          it.kind === "mark" ||
+          it.kind === "search" ||
+          it.kind === "stage" ||
+          it.kind === "view" ||
+          it.kind === "action" ||
+          it.kind === "ask" ||
+          it.kind === "terminal" ||
+          it.kind === "decision";
         return (
           <li
             key={it.seq}
