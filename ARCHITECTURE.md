@@ -45,6 +45,9 @@ server/sim/service, content, admin, analytics   ->  server/db, server/auth, serv
 `sim/engine.ts` and `assessment/evaluate.ts` never import the database, the clock, or `ai/`.
 That is what makes replay and scoring reproducible.
 
+The tables behind these modules, and the constraints the database enforces, are described in
+[docs/DATA_MODEL.md](docs/DATA_MODEL.md).
+
 ## The central rule
 
 **The world is authoritative; the model is a character.**

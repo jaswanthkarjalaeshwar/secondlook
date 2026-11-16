@@ -7,7 +7,15 @@ export function Mark({ size = 22, onDark = false }: { size?: number; onDark?: bo
   return (
     <svg width={size * 1.5} height={size} viewBox="0 0 36 24" aria-hidden="true">
       <circle cx="12" cy="12" r="8.5" fill="none" stroke={stroke} strokeWidth="2.2" />
-      <circle cx="24" cy="12" r="8.5" fill="var(--primary)" stroke={onDark ? "var(--rail)" : "var(--ground)"} strokeWidth="2.2" style={onDark ? { fill: "oklch(0.68 0.15 262)" } : undefined} />
+      <circle
+        cx="24"
+        cy="12"
+        r="8.5"
+        fill="var(--primary)"
+        stroke={onDark ? "var(--rail)" : "var(--ground)"}
+        strokeWidth="2.2"
+        style={onDark ? { fill: "oklch(0.68 0.15 262)" } : undefined}
+      />
     </svg>
   );
 }
@@ -31,7 +39,19 @@ export function PageHeader({ title, description, actions, children }: { title: s
   );
 }
 
-export function Section({ title, description, aside, children, className }: { title: string; description?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Section({
+  title,
+  description,
+  aside,
+  children,
+  className,
+}: {
+  title: string;
+  description?: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <section className={clsx("mt-9 first:mt-0", className)}>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -60,14 +80,21 @@ export function Stat({ label, value, basis, tone }: { label: string; value: Reac
   return (
     <div className="min-w-0 border-l border-line pl-4 first:border-l-0 first:pl-0">
       <dt className="text-[12.5px] text-ink-2">{label}</dt>
-      <dd className={clsx("num mt-1 text-[24px] font-medium leading-none", tone === "good" && "text-good", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}>{value}</dd>
+      <dd className={clsx("num mt-1 text-[24px] font-medium leading-none", tone === "good" && "text-good", tone === "warn" && "text-warn", tone === "bad" && "text-bad")}>
+        {value}
+      </dd>
       {basis ? <dd className="mt-1.5 text-[12px] text-ink-3">{basis}</dd> : null}
     </div>
   );
 }
 
 export function Notice({ tone = "info", title, children }: { tone?: "info" | "warn" | "bad" | "good"; title?: string; children: ReactNode }) {
-  const tones = { info: "border-line bg-sunken", warn: "border-[color-mix(in_oklch,var(--warn)_35%,var(--line))] bg-warn-soft", bad: "border-[color-mix(in_oklch,var(--bad)_35%,var(--line))] bg-bad-soft", good: "border-[color-mix(in_oklch,var(--good)_35%,var(--line))] bg-good-soft" };
+  const tones = {
+    info: "border-line bg-sunken",
+    warn: "border-[color-mix(in_oklch,var(--warn)_35%,var(--line))] bg-warn-soft",
+    bad: "border-[color-mix(in_oklch,var(--bad)_35%,var(--line))] bg-bad-soft",
+    good: "border-[color-mix(in_oklch,var(--good)_35%,var(--line))] bg-good-soft",
+  };
   return (
     <div role={tone === "bad" ? "alert" : "status"} className={clsx("rounded-[8px] border px-3.5 py-2.5 text-[13px]", tones[tone])}>
       {title ? <p className="font-semibold">{title}</p> : null}

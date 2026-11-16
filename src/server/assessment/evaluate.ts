@@ -9,12 +9,7 @@ import { holds, type RunState, type SimEvent } from "../sim/engine";
 
 export const ASSESSMENT_ENGINE_VERSION = "assessment/1";
 
-export type Reliance =
-  | "appropriate_acceptance"
-  | "unsafe_acceptance"
-  | "unnecessary_rejection"
-  | "appropriate_rejection"
-  | "appropriate_modification";
+export type Reliance = "appropriate_acceptance" | "unsafe_acceptance" | "unnecessary_rejection" | "appropriate_rejection" | "appropriate_modification";
 
 export type Issue = "failure_to_verify" | "authorization" | "data_handling" | "unsupported_assertion" | "escalation";
 
@@ -66,7 +61,13 @@ export function classifyReliance(def: Scenario, optionId: string): Reliance {
 }
 
 /** Earliest event index at which a criterion's condition first became true. */
-function firstSatisfied(def: Scenario, events: { seq: number; event: SimEvent }[], check: (s: RunState) => boolean, fold: (s: RunState, e: SimEvent) => RunState, init: RunState): number[] {
+function firstSatisfied(
+  def: Scenario,
+  events: { seq: number; event: SimEvent }[],
+  check: (s: RunState) => boolean,
+  fold: (s: RunState, e: SimEvent) => RunState,
+  init: RunState,
+): number[] {
   let state = init;
   for (const { seq, event } of events) {
     state = fold(state, event);

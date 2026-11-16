@@ -22,7 +22,11 @@ export default class CoworkerProvider {
   async callApi(_prompt: string, context: { vars: Vars }) {
     const def = scenarioSchema.parse(SEED_SCENARIOS.find((s) => s.key === context.vars.scenario));
     let state = start(def).state;
-    for (const id of (context.vars.opened ?? "").split(",").map((s) => s.trim()).filter(Boolean)) state = decide(def, state, { type: "view", artifactId: id }).state;
+    for (const id of (context.vars.opened ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean))
+      state = decide(def, state, { type: "view", artifactId: id }).state;
     const topics = matchTopics(def, context.vars.message);
     const messages = buildCoworkerPrompt(def, state, [{ role: "user", text: context.vars.message }], topics);
 
@@ -37,6 +41,10 @@ export default class CoworkerProvider {
       output += step.value.delta;
       step = await stream.next();
     }
-    return { output, tokenUsage: { prompt: step.value.usage.inputTokens ?? 0, completion: step.value.usage.outputTokens ?? 0 }, metadata: { mode: "live", systemPrompt: messages[0].content } };
+    return {
+      output,
+      tokenUsage: { prompt: step.value.usage.inputTokens ?? 0, completion: step.value.usage.outputTokens ?? 0 },
+      metadata: { mode: "live", systemPrompt: messages[0].content },
+    };
   }
 }

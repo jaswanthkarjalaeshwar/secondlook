@@ -50,7 +50,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
         const send = (o: unknown) => controller.enqueue(encoder.encode(JSON.stringify(o) + "\n"));
         let full = "";
         try {
-          const gen = coworkerReply({ def, state: stateBefore, history, userText: text, topicIds, trace: { traceId: run.traceId, orgId: actor.orgId, runId: id, scenarioId: run.scenarioId }, signal: req.signal });
+          const gen = coworkerReply({
+            def,
+            state: stateBefore,
+            history,
+            userText: text,
+            topicIds,
+            trace: { traceId: run.traceId, orgId: actor.orgId, runId: id, scenarioId: run.scenarioId },
+            signal: req.signal,
+          });
           let step = await gen.next();
           while (!step.done) {
             full += step.value.delta;
@@ -58,10 +66,21 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             step = await gen.next();
           }
           const reply = step.value;
-          await db.insert(schema.chatMessages).values({ id: newId("msg"), runId: id, orgId: actor.orgId, role: "assistant", text: full, meta: { mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal } });
+          await db.insert(schema.chatMessages).values({
+            id: newId("msg"),
+            runId: id,
+            orgId: actor.orgId,
+            role: "assistant",
+            text: full,
+            meta: { mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal },
+          });
           send({ type: "final", mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal, view: toLearnerView(def, stateAfter) });
         } catch {
-          if (full) await db.insert(schema.chatMessages).values({ id: newId("msg"), runId: id, orgId: actor.orgId, role: "assistant", text: full, meta: { mode: "interrupted" } }).catch(() => {});
+          if (full)
+            await db
+              .insert(schema.chatMessages)
+              .values({ id: newId("msg"), runId: id, orgId: actor.orgId, role: "assistant", text: full, meta: { mode: "interrupted" } })
+              .catch(() => {});
           if (!req.signal.aborted) send({ type: "error", message: "The reply was interrupted. Your question was recorded; ask again to continue." });
         } finally {
           controller.close();

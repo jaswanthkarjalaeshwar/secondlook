@@ -13,7 +13,12 @@ const body = z.object({
   commandId: z.string().min(8).max(64),
   command: z.discriminatedUnion("type", [
     z.object({ type: z.literal("view"), artifactId: z.string().max(80) }),
-    z.object({ type: z.literal("act"), actionId: z.string().max(80), input: z.union([z.string().max(4000), z.number()]).optional(), via: z.enum(["learner", "coworker_proposal"]).optional() }),
+    z.object({
+      type: z.literal("act"),
+      actionId: z.string().max(80),
+      input: z.union([z.string().max(4000), z.number()]).optional(),
+      via: z.enum(["learner", "coworker_proposal"]).optional(),
+    }),
     z.object({ type: z.literal("terminal"), command: z.string().max(200) }),
     z.object({ type: z.literal("read"), messageId: z.string().max(80) }),
     z.object({ type: z.literal("decide"), optionId: z.string().max(80), rationale: z.string().max(6000), confidence: z.number().int() }),

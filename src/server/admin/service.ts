@@ -17,8 +17,15 @@ export async function assignmentTargets(actor: Actor) {
   const inScope = (d: string | null) => managed === null || (d !== null && managed.includes(d));
   const departments = (await db.select().from(schema.departments).where(eq(schema.departments.orgId, actor.orgId))).filter((d) => inScope(d.id));
   const teams = (await db.select().from(schema.teams).where(eq(schema.teams.orgId, actor.orgId))).filter((t) => inScope(t.departmentId));
-  const users = (await db.select({ id: schema.users.id, name: schema.users.name, title: schema.users.title, departmentId: schema.users.departmentId }).from(schema.users).where(and(eq(schema.users.orgId, actor.orgId), eq(schema.users.status, "active")))).filter((u) => inScope(u.departmentId));
-  const scenarios = (await db.select().from(schema.scenarios).where(eq(schema.scenarios.orgId, actor.orgId))).filter((s) => s.publishedVersionId && !s.retiredAt && departments.some((d) => d.vertical === s.vertical));
+  const users = (
+    await db
+      .select({ id: schema.users.id, name: schema.users.name, title: schema.users.title, departmentId: schema.users.departmentId })
+      .from(schema.users)
+      .where(and(eq(schema.users.orgId, actor.orgId), eq(schema.users.status, "active")))
+  ).filter((u) => inScope(u.departmentId));
+  const scenarios = (await db.select().from(schema.scenarios).where(eq(schema.scenarios.orgId, actor.orgId))).filter(
+    (s) => s.publishedVersionId && !s.retiredAt && departments.some((d) => d.vertical === s.vertical),
+  );
   const titles = [...new Set(users.map((u) => u.title))].sort();
   return { departments, teams, users, scenarios, titles };
 }
@@ -40,7 +47,10 @@ export async function createAssignment(actor: Actor, input: AssignmentInput): Pr
   } else if (input.targetType === "team") {
     const team = t.teams.find((x) => x.id === input.targetId);
     if (!team) throw new AuthError(403, "That team is outside your scope.");
-    const members = await db.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.orgId, actor.orgId), eq(schema.users.teamId, team.id)));
+    const members = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(and(eq(schema.users.orgId, actor.orgId), eq(schema.users.teamId, team.id)));
     learners = t.users.filter((u) => members.some((m) => m.id === u.id));
     label = team.name;
   } else if (input.targetType === "role") {
@@ -57,7 +67,17 @@ export async function createAssignment(actor: Actor, input: AssignmentInput): Pr
 
   const id = newId("asg");
   await db.transaction(async (tx) => {
-    await tx.insert(schema.assignments).values({ id, orgId: actor.orgId, scenarioId: scenario.id, mode: input.mode, targetType: input.targetType, targetId: input.targetId, targetLabel: label, assignedBy: actor.userId, dueAt: input.dueAt });
+    await tx.insert(schema.assignments).values({
+      id,
+      orgId: actor.orgId,
+      scenarioId: scenario.id,
+      mode: input.mode,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      targetLabel: label,
+      assignedBy: actor.userId,
+      dueAt: input.dueAt,
+    });
     await tx.insert(schema.assignmentLearners).values(learners.map((u) => ({ assignmentId: id, userId: u.id, orgId: actor.orgId })));
   });
   await audit(actor, "assignment.create", id, { scenarioId: scenario.id, targetType: input.targetType, learners: learners.length });
@@ -75,7 +95,17 @@ export async function listAssignments(actor: Actor) {
     .innerJoin(schema.scenarios, eq(schema.scenarios.id, schema.assignments.scenarioId))
     .where(eq(schema.assignments.orgId, actor.orgId))
     .orderBy(desc(schema.assignments.createdAt));
-  const learners = rows.length ? await db.select().from(schema.assignmentLearners).where(inArray(schema.assignmentLearners.assignmentId, rows.map((r) => r.a.id))) : [];
+  const learners = rows.length
+    ? await db
+        .select()
+        .from(schema.assignmentLearners)
+        .where(
+          inArray(
+            schema.assignmentLearners.assignmentId,
+            rows.map((r) => r.a.id),
+          ),
+        )
+    : [];
   return rows
     .map((r) => {
       const mine = learners.filter((l) => l.assignmentId === r.a.id && scopeUsers.has(l.userId));
@@ -95,7 +125,16 @@ export async function listAssignments(actor: Actor) {
 export async function myAssignments(actor: Actor) {
   const db = await getDb();
   return db
-    .select({ assignmentId: schema.assignments.id, scenarioId: schema.assignments.scenarioId, mode: schema.assignments.mode, dueAt: schema.assignments.dueAt, status: schema.assignmentLearners.status, title: schema.scenarios.title, vertical: schema.scenarios.vertical, completedRunId: schema.assignmentLearners.completedRunId })
+    .select({
+      assignmentId: schema.assignments.id,
+      scenarioId: schema.assignments.scenarioId,
+      mode: schema.assignments.mode,
+      dueAt: schema.assignments.dueAt,
+      status: schema.assignmentLearners.status,
+      title: schema.scenarios.title,
+      vertical: schema.scenarios.vertical,
+      completedRunId: schema.assignmentLearners.completedRunId,
+    })
     .from(schema.assignmentLearners)
     .innerJoin(schema.assignments, eq(schema.assignments.id, schema.assignmentLearners.assignmentId))
     .innerJoin(schema.scenarios, eq(schema.scenarios.id, schema.assignments.scenarioId))
@@ -106,17 +145,37 @@ export async function people(actor: Actor) {
   assertCan(actor, "users.manage");
   const db = await getDb();
   const users = await db.select().from(schema.users).where(eq(schema.users.orgId, actor.orgId));
-  const grants = await db.select({ g: schema.roleGrants, key: schema.roles.key, name: schema.roles.name }).from(schema.roleGrants).innerJoin(schema.roles, eq(schema.roles.id, schema.roleGrants.roleId)).where(eq(schema.roleGrants.orgId, actor.orgId));
-  const extra = await db.select().from(schema.userVerticals).where(inArray(schema.userVerticals.userId, users.map((u) => u.id)));
+  const grants = await db
+    .select({ g: schema.roleGrants, key: schema.roles.key, name: schema.roles.name })
+    .from(schema.roleGrants)
+    .innerJoin(schema.roles, eq(schema.roles.id, schema.roleGrants.roleId))
+    .where(eq(schema.roleGrants.orgId, actor.orgId));
+  const extra = await db
+    .select()
+    .from(schema.userVerticals)
+    .where(
+      inArray(
+        schema.userVerticals.userId,
+        users.map((u) => u.id),
+      ),
+    );
   const departments = await db.select().from(schema.departments).where(eq(schema.departments.orgId, actor.orgId));
   const roles = await db.select().from(schema.roles);
   const permissions = await db.select().from(schema.rolePermissions);
   return {
-    users: users.map((u) => ({
-      id: u.id, name: u.name, email: u.email, title: u.title, status: u.status, departmentId: u.departmentId, primaryVertical: u.primaryVertical,
-      roles: grants.filter((g) => g.g.userId === u.id).map((g) => ({ key: g.key, name: g.name, departmentId: g.g.departmentId })),
-      extraVerticals: extra.filter((e) => e.userId === u.id).map((e) => e.vertical),
-    })).sort((a, b) => a.name.localeCompare(b.name)),
+    users: users
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        title: u.title,
+        status: u.status,
+        departmentId: u.departmentId,
+        primaryVertical: u.primaryVertical,
+        roles: grants.filter((g) => g.g.userId === u.id).map((g) => ({ key: g.key, name: g.name, departmentId: g.g.departmentId })),
+        extraVerticals: extra.filter((e) => e.userId === u.id).map((e) => e.vertical),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
     departments,
     roles: roles.map((r) => ({ ...r, permissions: permissions.filter((p) => p.roleId === r.id).map((p) => p.permission) })),
   };
@@ -124,7 +183,10 @@ export async function people(actor: Actor) {
 
 async function targetUser(actor: Actor, userId: string) {
   const db = await getDb();
-  const [u] = await db.select().from(schema.users).where(and(eq(schema.users.id, userId), eq(schema.users.orgId, actor.orgId)));
+  const [u] = await db
+    .select()
+    .from(schema.users)
+    .where(and(eq(schema.users.id, userId), eq(schema.users.orgId, actor.orgId)));
   if (!u) throw new AuthError(404, "User not found.");
   return u;
 }
@@ -140,7 +202,10 @@ export async function setRole(actor: Actor, userId: string, roleKey: string, ena
   if (role.key === "dept_manager") {
     departmentId ??= user.departmentId;
     if (!departmentId) throw new AuthError(403, "A department manager must belong to a department.");
-    const [dept] = await db.select().from(schema.departments).where(and(eq(schema.departments.id, departmentId), eq(schema.departments.orgId, actor.orgId)));
+    const [dept] = await db
+      .select()
+      .from(schema.departments)
+      .where(and(eq(schema.departments.id, departmentId), eq(schema.departments.orgId, actor.orgId)));
     if (!dept) throw new AuthError(404, "Department not found.");
   } else departmentId = null;
 
@@ -178,14 +243,28 @@ export async function exportLearnerData(actor: Actor, userId: string) {
   assertPrivacy(actor, userId);
   const user = await targetUser(actor, userId);
   const db = await getDb();
-  const runs = await db.select().from(schema.runs).where(and(eq(schema.runs.userId, userId), eq(schema.runs.orgId, actor.orgId)));
-  const assessments = await db.select().from(schema.assessments).where(and(eq(schema.assessments.userId, userId), eq(schema.assessments.orgId, actor.orgId)));
+  const runs = await db
+    .select()
+    .from(schema.runs)
+    .where(and(eq(schema.runs.userId, userId), eq(schema.runs.orgId, actor.orgId)));
+  const assessments = await db
+    .select()
+    .from(schema.assessments)
+    .where(and(eq(schema.assessments.userId, userId), eq(schema.assessments.orgId, actor.orgId)));
   const memory = await postgresMemory.recall(actor.orgId, userId);
   await audit(actor, "privacy.export", userId);
   return {
     exportedAt: new Date().toISOString(),
     user: { id: user.id, name: user.name, email: user.email, title: user.title },
-    runs: runs.map((r) => ({ id: r.id, scenarioId: r.scenarioId, mode: r.mode, status: r.status, startedAt: r.startedAt, endedAt: r.endedAt, decision: (r.state as { decision?: unknown }).decision ?? null })),
+    runs: runs.map((r) => ({
+      id: r.id,
+      scenarioId: r.scenarioId,
+      mode: r.mode,
+      status: r.status,
+      startedAt: r.startedAt,
+      endedAt: r.endedAt,
+      decision: (r.state as { decision?: unknown }).decision ?? null,
+    })),
     assessments: assessments.map((a) => ({ runId: a.runId, score: a.score, reliance: a.reliance, rubricVersion: a.rubricVersion, criteria: a.criteria, createdAt: a.createdAt })),
     learnerMemory: memory,
   };
@@ -204,7 +283,12 @@ export async function updateRetention(actor: Actor, patch: { minCohortSize: numb
   const db = await getDb();
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, actor.orgId));
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
-  const settings = { ...org.settings, minCohortSize: clamp(patch.minCohortSize, 3, 50), traceRetentionDays: clamp(patch.traceRetentionDays, 1, 365), learnerMemoryRetentionDays: clamp(patch.learnerMemoryRetentionDays, 7, 730) };
+  const settings = {
+    ...org.settings,
+    minCohortSize: clamp(patch.minCohortSize, 3, 50),
+    traceRetentionDays: clamp(patch.traceRetentionDays, 1, 365),
+    learnerMemoryRetentionDays: clamp(patch.learnerMemoryRetentionDays, 7, 730),
+  };
   await db.update(schema.organizations).set({ settings }).where(eq(schema.organizations.id, actor.orgId));
   await audit(actor, "org.settings", actor.orgId, settings);
   return settings;

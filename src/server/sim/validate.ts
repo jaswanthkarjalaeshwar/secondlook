@@ -55,11 +55,26 @@ export function validateScenario(input: unknown): { ok: boolean; findings: Findi
       seen.add(id);
     }
   };
-  dup("artifacts", def.artifacts.map((a) => a.id));
-  dup("actions", def.actions.map((a) => a.id));
-  dup("messages", def.messages.map((m) => m.id));
-  dup("rubric.criteria", def.rubric.criteria.map((c) => c.id));
-  dup("endings", def.endings.map((e) => e.id));
+  dup(
+    "artifacts",
+    def.artifacts.map((a) => a.id),
+  );
+  dup(
+    "actions",
+    def.actions.map((a) => a.id),
+  );
+  dup(
+    "messages",
+    def.messages.map((m) => m.id),
+  );
+  dup(
+    "rubric.criteria",
+    def.rubric.criteria.map((c) => c.id),
+  );
+  dup(
+    "endings",
+    def.endings.map((e) => e.id),
+  );
 
   const checkCondition = (path: string, c: Condition | undefined) => {
     for (const r of refs(c)) {
@@ -98,8 +113,7 @@ export function validateScenario(input: unknown): { ok: boolean; findings: Findi
     c.evidence.forEach((s) => {
       if (!ids.artifact.has(s)) err(`coworker.claims.${i}.evidence`, `Claim cites unknown artifact "${s}".`);
     });
-    if (c.status !== "accurate" && c.evidence.length === 0)
-      err(`coworker.claims.${i}`, "A claim that is not accurate needs evidence the learner can find.");
+    if (c.status !== "accurate" && c.evidence.length === 0) err(`coworker.claims.${i}`, "A claim that is not accurate needs evidence the learner can find.");
   });
   [...def.coworker.openingCites, ...def.coworker.topics.flatMap((t) => t.cites)].forEach((s) => {
     if (!ids.artifact.has(s)) err("coworker", `Coworker cites unknown artifact "${s}".`);
@@ -111,8 +125,7 @@ export function validateScenario(input: unknown): { ok: boolean; findings: Findi
 
   def.rubric.criteria.forEach((c, i) => {
     checkCondition(`rubric.criteria.${i}.when`, c.when);
-    if (!def.competencies.includes(c.competency))
-      err(`rubric.criteria.${i}.competency`, `"${c.competency}" is not one of the scenario's competencies.`);
+    if (!def.competencies.includes(c.competency)) err(`rubric.criteria.${i}.competency`, `"${c.competency}" is not one of the scenario's competencies.`);
   });
   def.rubric.acceptableDecisions.forEach((d) => {
     if (!ids.option.has(d)) err("rubric.acceptableDecisions", `Unknown decision option "${d}".`);
@@ -157,8 +170,7 @@ export function validateScenario(input: unknown): { ok: boolean; findings: Findi
     for (const e of def.endings) {
       if (!reach.has(e.id)) warn(`endings.${e.id}`, "Not reached by deciding with no investigation or after viewing every document. Confirm an action path leads here.");
     }
-    if (!def.endings.some((e) => "all" in e.when && e.when.all.length === 0))
-      warn("endings", "No catch-all ending. Add one with `when: { all: [] }` as the last entry.");
+    if (!def.endings.some((e) => "all" in e.when && e.when.all.length === 0)) warn("endings", "No catch-all ending. Add one with `when: { all: [] }` as the last entry.");
   }
 
   return { ok: !findings.some((f) => f.severity === "error"), findings, scenario: def };

@@ -57,11 +57,14 @@ Set `DATABASE_URL`. The same migrations (`./drizzle`) run against it on boot.
 | Command | Purpose |
 |---|---|
 | `pnpm dev` | Development server |
-| `pnpm verify` | Typecheck, lint, unit and integration tests |
+| `pnpm bootstrap` | Install dependencies, then create, migrate and seed the database |
+| `pnpm verify` | Typecheck, lint, format check, unit and integration tests |
+| `pnpm format` | Format the code with Prettier |
 | `pnpm test` | Unit and integration tests (Vitest, in-memory PostgreSQL) |
 | `pnpm test:e2e` | Browser journeys and accessibility checks (Playwright) |
 | `pnpm eval:prompts` | Adversarial prompt evaluation of the AI coworker (Promptfoo) |
 | `pnpm db:generate` | Generate a migration after changing `src/server/db/schema.ts` |
+| `pnpm db:init` | Create, migrate and seed the database without starting the server |
 | `pnpm db:reset` | Delete the embedded database so it reseeds |
 | `pnpm user:set-password <email>` | Give a user a password (read from `SECONDLOOK_PASSWORD`) |
 
@@ -87,6 +90,7 @@ Set `DATABASE_URL`. The same migrations (`./drizzle`) run against it on boot.
 | [PRODUCT.md](PRODUCT.md) | Who this is for and the principles behind it |
 | [DESIGN.md](DESIGN.md) | Tokens, type, layout and interaction conventions |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Layers, data flow, how to add a vertical or provider |
+| [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | Entities, constraints, and why some concepts are not their own table |
 | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | Rules and commands for working in this repository |
 | [SCENARIO_AUTHORING.md](SCENARIO_AUTHORING.md) | The scenario definition and how scoring works |
 | [SECURITY.md](SECURITY.md) | Threat model, tenancy, privacy controls |

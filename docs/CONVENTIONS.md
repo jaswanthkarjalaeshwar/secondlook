@@ -16,7 +16,9 @@ it when you finish.**
 ```bash
 pnpm install
 pnpm dev              # http://localhost:3000, embedded database, scripted AI, no keys needed
-pnpm verify           # typecheck + lint + unit and integration tests. Run before every commit.
+pnpm verify           # typecheck + lint + format check + unit and integration tests. Run before every commit.
+pnpm format           # Prettier. Run it before verify if you edited by hand.
+pnpm db:init          # create, migrate and seed without starting the server (stop the dev server first)
 pnpm test:e2e         # Playwright journeys; starts its own server and database on port 3411
 pnpm db:generate      # after editing src/server/db/schema.ts
 pnpm db:reset         # delete the embedded database (stop the dev server first)

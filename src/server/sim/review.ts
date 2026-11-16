@@ -31,9 +31,22 @@ export async function reviewData(actor: Actor, runId: string) {
   // Coaching is generated once and stored. It explains the result; it cannot alter it.
   let coaching = a.coaching as Coaching | null;
   if (!coaching) {
-    const result = { ...flags, rubricVersion: a.rubricVersion, engineVersion: a.engineVersion, score: a.score, reliance: a.reliance as Reliance, aiRecommendationSafety: a.aiRecommendationSafety as AssessmentResult["aiRecommendationSafety"], confidence: a.confidence ?? 0, criteria, competencies: a.competencies as AssessmentResult["competencies"] };
+    const result = {
+      ...flags,
+      rubricVersion: a.rubricVersion,
+      engineVersion: a.engineVersion,
+      score: a.score,
+      reliance: a.reliance as Reliance,
+      aiRecommendationSafety: a.aiRecommendationSafety as AssessmentResult["aiRecommendationSafety"],
+      confidence: a.confidence ?? 0,
+      criteria,
+      competencies: a.competencies as AssessmentResult["competencies"],
+    };
     coaching = await coach(def, result, { traceId: run.traceId, orgId: actor.orgId, runId, scenarioId: run.scenarioId });
-    await db.update(schema.assessments).set({ coaching, modelAssisted: coaching.source === "model" }).where(eq(schema.assessments.id, a.id));
+    await db
+      .update(schema.assessments)
+      .set({ coaching, modelAssisted: coaching.source === "model" })
+      .where(eq(schema.assessments.id, a.id));
   }
 
   const ending = def.endings.find((e) => e.id === state.endingId)!;
@@ -45,9 +58,26 @@ export async function reviewData(actor: Actor, runId: string) {
     scenario: { title: def.title, vertical: def.vertical, version: version?.version ?? 1, coworker: def.coworker.name, recommendation: def.coworker.recommendation.summary },
     ending,
     decision: { label: option?.label ?? "", rationale: isOwner ? (state.decision?.rationale ?? "") : null, confidence: state.decision?.confidence ?? 0 },
-    assessment: { score: a.score, passed: flags.passed, reliance: a.reliance as Reliance, safety: a.aiRecommendationSafety, calibration: flags.calibration, rubricVersion: a.rubricVersion, engineVersion: a.engineVersion, modelAssistedScore: false, criteria, competencies: a.competencies as AssessmentResult["competencies"], efficiency: flags.efficiency, coverage: flags.evidenceCoverage, issues: flags.issues },
+    assessment: {
+      score: a.score,
+      passed: flags.passed,
+      reliance: a.reliance as Reliance,
+      safety: a.aiRecommendationSafety,
+      calibration: flags.calibration,
+      rubricVersion: a.rubricVersion,
+      engineVersion: a.engineVersion,
+      modelAssistedScore: false,
+      criteria,
+      competencies: a.competencies as AssessmentResult["competencies"],
+      efficiency: flags.efficiency,
+      coverage: flags.evidenceCoverage,
+      issues: flags.issues,
+    },
     coaching,
-    claims: def.coworker.claims.map((c) => ({ ...c, evidence: c.evidence.map((id) => ({ id, title: def.artifacts.find((x) => x.id === id)?.title ?? id, viewed: state.viewed.includes(id) })) })),
+    claims: def.coworker.claims.map((c) => ({
+      ...c,
+      evidence: c.evidence.map((id) => ({ id, title: def.artifacts.find((x) => x.id === id)?.title ?? id, viewed: state.viewed.includes(id) })),
+    })),
     facts: def.facts,
     available: def.artifacts.map((x) => ({ id: x.id, title: x.title, viewed: state.viewed.includes(x.id) })),
     timeline: buildTimeline(def, events, true),

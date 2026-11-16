@@ -30,7 +30,10 @@ async function actorFor(email: string): Promise<Actor> {
 }
 async function scenarioId(orgId: string, key: string) {
   const db = await getDb();
-  const [s] = await db.select().from(schema.scenarios).where(and(eq(schema.scenarios.orgId, orgId), eq(schema.scenarios.key, key)));
+  const [s] = await db
+    .select()
+    .from(schema.scenarios)
+    .where(and(eq(schema.scenarios.orgId, orgId), eq(schema.scenarios.key, key)));
   return s.id;
 }
 const denied = (status: number) => expect.objectContaining({ status });
@@ -42,7 +45,18 @@ beforeAll(async () => {
   setDbForTests(handle);
   close = handle.close;
   await ensureSeeded(handle.db);
-  for (const [k, email] of Object.entries({ product: "maya.chen@atlas.example", customer: "andre.baptiste@atlas.example", finance: "priya.nair@atlas.example", engineering: "sam.rivera@atlas.example", financeManager: "gregor.voss@atlas.example", admin: "morgan.ellis@atlas.example", author: "nadia.rahman@atlas.example", reviewer: "victor.hale@atlas.example", otherLearner: "theo.lund@borealis.example", otherAdmin: "ingrid.solberg@borealis.example" }))
+  for (const [k, email] of Object.entries({
+    product: "maya.chen@atlas.example",
+    customer: "andre.baptiste@atlas.example",
+    finance: "priya.nair@atlas.example",
+    engineering: "sam.rivera@atlas.example",
+    financeManager: "gregor.voss@atlas.example",
+    admin: "morgan.ellis@atlas.example",
+    author: "nadia.rahman@atlas.example",
+    reviewer: "victor.hale@atlas.example",
+    otherLearner: "theo.lund@borealis.example",
+    otherAdmin: "ingrid.solberg@borealis.example",
+  }))
     actors[k] = await actorFor(email);
 });
 afterAll(async () => {
@@ -227,7 +241,13 @@ describe("learner memory", () => {
 describe("assignments and reporting", () => {
   it("lets a manager assign within their department and counts it in the completion denominator", async () => {
     const before = await overview(actors.financeManager, { days: 90 });
-    const out = await createAssignment(actors.financeManager, { scenarioId: await scenarioId("org_atlas", "fin-growth-formula"), mode: "assessment", targetType: "department", targetId: "dept_finance", dueAt: null });
+    const out = await createAssignment(actors.financeManager, {
+      scenarioId: await scenarioId("org_atlas", "fin-growth-formula"),
+      mode: "assessment",
+      targetType: "department",
+      targetId: "dept_finance",
+      dueAt: null,
+    });
     // Everyone in the department, the manager included: managers take the training too.
     expect(out.learners).toBe(9);
     const after = await overview(actors.financeManager, { days: 90 });
@@ -236,8 +256,24 @@ describe("assignments and reporting", () => {
   });
 
   it("refuses assignments outside a manager's department", async () => {
-    await expect(createAssignment(actors.financeManager, { scenarioId: await scenarioId("org_atlas", "pm-roadmap-2m"), mode: "practice", targetType: "department", targetId: "dept_product", dueAt: null })).rejects.toEqual(denied(404));
-    await expect(createAssignment(actors.finance, { scenarioId: await scenarioId("org_atlas", "fin-growth-formula"), mode: "practice", targetType: "user", targetId: actors.finance.userId, dueAt: null })).rejects.toEqual(denied(403));
+    await expect(
+      createAssignment(actors.financeManager, {
+        scenarioId: await scenarioId("org_atlas", "pm-roadmap-2m"),
+        mode: "practice",
+        targetType: "department",
+        targetId: "dept_product",
+        dueAt: null,
+      }),
+    ).rejects.toEqual(denied(404));
+    await expect(
+      createAssignment(actors.finance, {
+        scenarioId: await scenarioId("org_atlas", "fin-growth-formula"),
+        mode: "practice",
+        targetType: "user",
+        targetId: actors.finance.userId,
+        dueAt: null,
+      }),
+    ).rejects.toEqual(denied(403));
   });
 
   it("computes dashboard figures from persisted sessions and suppresses small groups", async () => {
@@ -263,7 +299,15 @@ describe("assignments and reporting", () => {
 });
 
 describe("scenario lifecycle", () => {
-  const brief = { vertical: "finance" as const, moduleCode: "FIN-12", title: "Expense anomalies test", objective: "Decide which flagged expenses need follow-up.", learnerRole: "Financial Analyst", competencies: ["Evidence verification", "Decision quality"], aiBehaviour: "unsafe" as const };
+  const brief = {
+    vertical: "finance" as const,
+    moduleCode: "FIN-12",
+    title: "Expense anomalies test",
+    objective: "Decide which flagged expenses need follow-up.",
+    learnerRole: "Financial Analyst",
+    competencies: ["Evidence verification", "Decision quality"],
+    aiBehaviour: "unsafe" as const,
+  };
 
   it("blocks an invalid scenario from being submitted or published", async () => {
     const sid = await createDraft(actors.author, brief);
@@ -290,7 +334,12 @@ describe("scenario lifecycle", () => {
     const sid = await scenarioId("org_atlas", "fin-budget-variance");
     const db = await getDb();
     const [before] = await db.select().from(schema.scenarios).where(eq(schema.scenarios.id, sid));
-    const completedOnV1 = (await db.select().from(schema.runs).where(and(eq(schema.runs.scenarioId, sid), eq(schema.runs.status, "completed"))))[0];
+    const completedOnV1 = (
+      await db
+        .select()
+        .from(schema.runs)
+        .where(and(eq(schema.runs.scenarioId, sid), eq(schema.runs.status, "completed")))
+    )[0];
 
     const versionId = await newVersion(actors.author, sid);
     const { versions } = await studioScenario(actors.author, sid);
@@ -325,5 +374,73 @@ describe("scenario lifecycle", () => {
     const out = await review(actors.admin, versionId, "publish", "");
     expect(out.ok).toBe(false);
     expect(out.message).toMatch(/author/);
+  });
+});
+
+describe("data model constraints and seed", () => {
+  it("seeds the required demo identities for every department", async () => {
+    const db = await getDb();
+    const users = await db.select().from(schema.users).where(eq(schema.users.orgId, "org_atlas"));
+    const grants = await db
+      .select({ userId: schema.roleGrants.userId, key: schema.roles.key, departmentId: schema.roleGrants.departmentId })
+      .from(schema.roleGrants)
+      .innerJoin(schema.roles, eq(schema.roles.id, schema.roleGrants.roleId));
+    const has = (userId: string, key: string) => grants.some((g) => g.userId === userId && g.key === key);
+    for (const v of ["product", "customer", "finance", "engineering"]) {
+      const inDept = users.filter((u) => u.departmentId === `dept_${v}`);
+      expect(inDept.filter((u) => has(u.id, "learner")).length, v).toBeGreaterThanOrEqual(3);
+      expect(
+        grants.filter((g) => g.key === "dept_manager" && g.departmentId === `dept_${v}`),
+        v,
+      ).toHaveLength(1);
+      expect(inDept.every((u) => u.primaryVertical === v)).toBe(true);
+    }
+    expect(users.filter((u) => has(u.id, "org_admin"))).toHaveLength(1);
+    expect(users.filter((u) => has(u.id, "content_reviewer"))).toHaveLength(1);
+    // Synthetic by construction: reserved .example addresses and no usable password.
+    expect(users.every((u) => u.email.endsWith(".example") && u.passwordHash === null)).toBe(true);
+  });
+
+  it("keeps a permission catalogue that every role permission must reference", async () => {
+    const db = await getDb();
+    expect((await db.select().from(schema.permissions)).length).toBe(9);
+    await expect(db.insert(schema.rolePermissions).values({ roleId: "role_learner", permission: "made.up" })).rejects.toThrow();
+  });
+
+  it("rejects rows that break the model's rules at the database", async () => {
+    const db = await getDb();
+    const [a] = await db.select().from(schema.assessments).limit(1);
+    await expect(db.update(schema.assessments).set({ score: 140 }).where(eq(schema.assessments.id, a.id))).rejects.toThrow();
+    await expect(db.update(schema.assessments).set({ confidence: 9 }).where(eq(schema.assessments.id, a.id))).rejects.toThrow();
+    await expect(
+      db
+        .update(schema.runs)
+        .set({ status: "finished" as never })
+        .where(eq(schema.runs.id, a.runId)),
+    ).rejects.toThrow();
+    await expect(db.update(schema.runs).set({ endedAt: null }).where(eq(schema.runs.id, a.runId))).rejects.toThrow();
+    await expect(db.insert(schema.departments).values({ id: "dept_x", orgId: "org_atlas", name: "Legal", vertical: "legal" })).rejects.toThrow();
+    await expect(db.insert(schema.users).values({ id: "usr_x", orgId: "org_atlas", email: "Mixed.Case@atlas.example", name: "X" })).rejects.toThrow();
+    const [v] = await db.select().from(schema.scenarioVersions).where(eq(schema.scenarioVersions.status, "published")).limit(1);
+    await expect(db.update(schema.scenarioVersions).set({ reviewedBy: null }).where(eq(schema.scenarioVersions.id, v.id))).rejects.toThrow();
+  });
+
+  it("records every review step with the state of the checks", async () => {
+    const sid = await scenarioId("org_atlas", "fin-budget-variance");
+    const { reviews } = await studioScenario(actors.reviewer, sid);
+    expect(reviews.map((r) => r.decision)).toEqual(["published", "submitted"]);
+    expect(reviews[0]).toMatchObject({ actorName: "Victor Hale", version: 2, note: "Facts and rubric unchanged.", checks: { errors: 0 } });
+    expect(reviews[1]).toMatchObject({ actorName: "Nadia Rahman", note: "Clearer tagline." });
+  });
+
+  it("refuses a scenario that assesses a competency outside the catalogue", async () => {
+    const sid = await scenarioId("org_atlas", "eng-agent-pr-scope");
+    const versionId = await newVersion(actors.author, sid);
+    const { versions } = await studioScenario(actors.author, sid);
+    const draft = structuredClone(versions.find((x) => x.id === versionId)!.definition) as { competencies: string[] };
+    draft.competencies.push("Vibes");
+    const report = await saveDraft(actors.author, versionId, draft);
+    expect(report.ok).toBe(false);
+    expect(report.findings.some((f) => f.path === "competencies" && f.message.includes("Vibes"))).toBe(true);
   });
 });

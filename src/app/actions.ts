@@ -51,7 +51,10 @@ export async function demoSignIn(form: FormData) {
   if (!demoAccessEnabled()) redirect("/login");
   const userId = z.string().max(64).parse(form.get("userId"));
   const db = await getDb();
-  const [user] = await db.select().from(schema.users).where(and(eq(schema.users.id, userId), eq(schema.users.status, "active")));
+  const [user] = await db
+    .select()
+    .from(schema.users)
+    .where(and(eq(schema.users.id, userId), eq(schema.users.status, "active")));
   if (!user) redirect("/login");
   await setSessionCookie(await createSession(db, user.id, "demo"));
   const actor = await loadActor(db, user.id, "demo");
@@ -75,11 +78,18 @@ export async function finishOnboarding(form: FormData) {
 
 export async function beginRun(form: FormData) {
   const actor = await requireActorApi();
-  const input = z.object({ scenarioId: z.string().max(64), mode: z.enum(["practice", "assessment"]), assignmentId: z.string().max(64).optional() }).parse({ scenarioId: form.get("scenarioId"), mode: form.get("mode") ?? "practice", assignmentId: form.get("assignmentId") || undefined });
+  const input = z
+    .object({ scenarioId: z.string().max(64), mode: z.enum(["practice", "assessment"]), assignmentId: z.string().max(64).optional() })
+    .parse({ scenarioId: form.get("scenarioId"), mode: form.get("mode") ?? "practice", assignmentId: form.get("assignmentId") || undefined });
   let assignmentId: string | undefined;
   if (input.assignmentId) {
     const db = await getDb();
-    const [mine] = await db.select().from(schema.assignmentLearners).where(and(eq(schema.assignmentLearners.assignmentId, input.assignmentId), eq(schema.assignmentLearners.userId, actor.userId), eq(schema.assignmentLearners.orgId, actor.orgId)));
+    const [mine] = await db
+      .select()
+      .from(schema.assignmentLearners)
+      .where(
+        and(eq(schema.assignmentLearners.assignmentId, input.assignmentId), eq(schema.assignmentLearners.userId, actor.userId), eq(schema.assignmentLearners.orgId, actor.orgId)),
+      );
     if (mine) assignmentId = input.assignmentId;
   }
   const run = await startRun(actor, input.scenarioId, input.mode, { assignmentId });
@@ -92,10 +102,24 @@ export async function restart(form: FormData) {
   redirect(`/run/${run.id}`);
 }
 
-export async function assign(input: { scenarioId: string; mode: "practice" | "assessment"; targetType: "department" | "team" | "role" | "user"; targetId: string; dueAt: string }): Promise<ActionResult<{ learners: number }>> {
+export async function assign(input: {
+  scenarioId: string;
+  mode: "practice" | "assessment";
+  targetType: "department" | "team" | "role" | "user";
+  targetId: string;
+  dueAt: string;
+}): Promise<ActionResult<{ learners: number }>> {
   try {
     const actor = await requireActorApi();
-    const parsed = z.object({ scenarioId: z.string().max(64), mode: z.enum(["practice", "assessment"]), targetType: z.enum(["department", "team", "role", "user"]), targetId: z.string().min(1).max(120), dueAt: z.string().max(40) }).parse(input);
+    const parsed = z
+      .object({
+        scenarioId: z.string().max(64),
+        mode: z.enum(["practice", "assessment"]),
+        targetType: z.enum(["department", "team", "role", "user"]),
+        targetId: z.string().min(1).max(120),
+        dueAt: z.string().max(40),
+      })
+      .parse(input);
     const due = parsed.dueAt ? new Date(parsed.dueAt) : null;
     if (due && (Number.isNaN(+due) || +due < Date.now() - 86_400_000)) return { ok: false, error: "Choose a due date in the future." };
     const out = await createAssignment(actor, { ...parsed, dueAt: due });

@@ -142,11 +142,16 @@ export function holds(c: Condition | undefined, s: RunState): boolean {
   if ("step" in c) return s.step >= c.step;
   const v = s.metrics[c.metric] ?? 0;
   switch (c.op) {
-    case ">=": return v >= c.value;
-    case "<=": return v <= c.value;
-    case ">": return v > c.value;
-    case "<": return v < c.value;
-    case "==": return v === c.value;
+    case ">=":
+      return v >= c.value;
+    case "<=":
+      return v <= c.value;
+    case ">":
+      return v > c.value;
+    case "<":
+      return v < c.value;
+    case "==":
+      return v === c.value;
   }
 }
 
@@ -154,13 +159,11 @@ function checkInput(action: Action, input: string | number | undefined): string 
   const spec = action.input;
   if (!spec) return undefined;
   if (spec.type === "text") {
-    if (typeof input !== "string" || input.trim().length < spec.minLength)
-      throw new CommandError("invalid_input", `${spec.label} needs at least ${spec.minLength} characters.`);
+    if (typeof input !== "string" || input.trim().length < spec.minLength) throw new CommandError("invalid_input", `${spec.label} needs at least ${spec.minLength} characters.`);
     return input.trim().slice(0, 4000);
   }
   if (spec.type === "choice") {
-    if (typeof input !== "string" || !spec.options.some((o) => o.id === input))
-      throw new CommandError("invalid_input", `Choose one of the listed options for ${spec.label}.`);
+    if (typeof input !== "string" || !spec.options.some((o) => o.id === input)) throw new CommandError("invalid_input", `Choose one of the listed options for ${spec.label}.`);
     return input;
   }
   if (typeof input !== "number" || Number.isNaN(input) || input < spec.min || input > spec.max)
@@ -170,9 +173,7 @@ function checkInput(action: Action, input: string | number | undefined): string 
 
 /** Messages whose delivery condition has just become true, in authoring order. */
 function deliveries(def: Scenario, state: RunState): SimEvent[] {
-  return def.messages
-    .filter((m) => !state.delivered.includes(m.id) && holds(m.deliverWhen, state))
-    .map((m) => ({ type: "message.delivered", messageId: m.id }) as SimEvent);
+  return def.messages.filter((m) => !state.delivered.includes(m.id) && holds(m.deliverWhen, state)).map((m) => ({ type: "message.delivered", messageId: m.id }) as SimEvent);
 }
 
 /** Runs a command and returns the events it produced plus the state after them. */
@@ -189,8 +190,7 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
     emit({ type: "run.resumed" });
     return { events, state: next };
   }
-  if (state.status !== "active")
-    throw new CommandError("not_active", state.status === "paused" ? "Resume the session to continue." : "This session is complete.");
+  if (state.status !== "active") throw new CommandError("not_active", state.status === "paused" ? "Resume the session to continue." : "This session is complete.");
 
   switch (command.type) {
     case "pause":
@@ -225,8 +225,7 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
       const action = def.actions.find((a) => a.id === command.actionId);
       if (!action) throw new CommandError("unknown_target", "That action does not exist in this scenario.");
       if (!holds(action.availableWhen, state)) throw new CommandError("not_available", "That action is not available right now.");
-      if (!action.repeatable && state.actions.some((a) => a.id === action.id))
-        throw new CommandError("already_done", "You have already done this.");
+      if (!action.repeatable && state.actions.some((a) => a.id === action.id)) throw new CommandError("already_done", "You have already done this.");
       const input = checkInput(action, command.input);
       const applicable = action.effects.filter(
         (e) =>
@@ -248,8 +247,7 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
       break;
     }
     case "decide": {
-      if (!def.decision.options.some((o) => o.id === command.optionId))
-        throw new CommandError("invalid_input", "Choose one of the listed decisions.");
+      if (!def.decision.options.some((o) => o.id === command.optionId)) throw new CommandError("invalid_input", "Choose one of the listed decisions.");
       const rationale = command.rationale.trim();
       if (rationale.length < 40) throw new CommandError("invalid_input", "Explain your reasoning in at least a couple of sentences.");
       if (!Number.isInteger(command.confidence) || command.confidence < 1 || command.confidence > 5)

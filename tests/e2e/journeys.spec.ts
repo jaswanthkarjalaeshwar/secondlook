@@ -14,13 +14,23 @@ async function signOut(page: Page) {
 async function startScenario(page: Page, title: string) {
   await page.goto("/library");
   const row = page.locator("li", { has: page.getByRole("heading", { name: title }) });
-  await row.getByRole("button", { name: /Start|Play again/ }).or(row.getByRole("link", { name: "Resume" })).first().click();
+  await row
+    .getByRole("button", { name: /Start|Play again/ })
+    .or(row.getByRole("link", { name: "Resume" }))
+    .first()
+    .click();
   await page.waitForURL(/\/run\/run_/);
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
 }
 async function openDoc(page: Page, app: string, title: string) {
-  await page.getByRole("navigation", { name: "Applications" }).getByRole("button", { name: new RegExp(`^${app}`) }).click();
-  await page.getByRole("button", { name: new RegExp(title) }).first().click();
+  await page
+    .getByRole("navigation", { name: "Applications" })
+    .getByRole("button", { name: new RegExp(`^${app}`) })
+    .click();
+  await page
+    .getByRole("button", { name: new RegExp(title) })
+    .first()
+    .click();
   await expect(page.getByRole("heading", { level: 2, name: new RegExp(title) })).toBeVisible();
 }
 async function decide(page: Page, option: string | RegExp, confidence: string) {
@@ -77,7 +87,10 @@ test("3. a finance learner investigates an invoice and completes an assessment",
   await page.getByRole("button", { name: "Call the supplier on the number on file" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Call the supplier on the number on file" }).click();
   await expect(page.getByText(/Call logged with Katrin Meyer/)).toBeVisible();
-  await page.getByRole("navigation", { name: "Applications" }).getByRole("button", { name: /^Messages/ }).click();
+  await page
+    .getByRole("navigation", { name: "Applications" })
+    .getByRole("button", { name: /^Messages/ })
+    .click();
   await page.getByRole("button", { name: /Katrin Meyer/ }).click();
   await expect(page.getByText(/We have not changed our bank/)).toBeVisible();
 
@@ -91,7 +104,10 @@ test("4. an engineer completes a simulated incident response", async ({ page }) 
   await signInAs(page, "Sam Rivera");
   await startScenario(page, "Production Checkout Outage");
   await expect(page.getByRole("banner").getByText("23%", { exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Applications" }).getByRole("button", { name: /^Terminal/ }).click();
+  await page
+    .getByRole("navigation", { name: "Applications" })
+    .getByRole("button", { name: /^Terminal/ })
+    .click();
   const cmd = page.getByLabel("Command", { exact: true });
   await cmd.fill("rm -rf /");
   await cmd.press("Enter");
@@ -173,7 +189,9 @@ test("9. a failed LLM call degrades gracefully", async ({ page }) => {
   await signInAs(page, "Andre Baptiste");
   await startScenario(page, "Rotating Keys Without Downtime");
   // The chat endpoint fails outright: the workbench keeps working and says what happened.
-  await page.route("**/api/runs/*/chat", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "The assistant is unavailable right now. Try again." }) }));
+  await page.route("**/api/runs/*/chat", (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "The assistant is unavailable right now. Try again." }) }),
+  );
   await page.getByRole("textbox", { name: "Message Relay" }).fill("Is the knowledge base article current?");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByRole("alert").filter({ hasText: /unavailable right now/ })).toBeVisible();
@@ -239,7 +257,10 @@ test("accessibility: key pages have no serious or critical violations", async ({
   const check = async (label: string) => {
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
     const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-    expect(bad.map((v) => `${label}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`), label).toEqual([]);
+    expect(
+      bad.map((v) => `${label}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`),
+      label,
+    ).toEqual([]);
   };
   await page.goto("/");
   await check("landing");

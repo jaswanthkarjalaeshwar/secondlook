@@ -9,7 +9,9 @@ Last verified: all checks below were run on the commit that introduced this file
 |---|---|
 | `pnpm typecheck` | Clean |
 | `pnpm lint` | Clean |
-| `pnpm test` | 108 tests passing (unit and integration) |
+| `pnpm format:check` | Clean |
+| `pnpm test` | 113 tests passing (unit and integration) |
+| `pnpm db:init` | Works on a fresh database and upgrades an existing one |
 | `pnpm test:e2e` | 11 specs passing: 12 learner and admin journeys plus accessibility |
 | `pnpm eval:prompts` | 14 of 14 passing in scripted mode. **Not yet run against a live model.** |
 | `pnpm build` | Succeeds |
@@ -27,7 +29,14 @@ Last verified: all checks below were run on the commit that introduced this file
   sessions, scrypt passwords, roles as rows mapping to permission keys, department-scoped grants,
   secondary workspace access, onboarding, rate limiting, audit log, seeded Atlas organization
   (40 people, 4 departments, 8 teams) and a second organization.
-- **Tested:** integration suites "identity and permissions" and "tenant isolation"; e2e 2 and 10.
+- **Second pass (foundation):** permission and competency catalogues as tables with foreign
+  keys; `content_reviews` history shown in the Scenario Studio; database CHECK constraints on
+  statuses, modes, verticals, scores and the published-version rule; scenarios must draw
+  competencies from the catalogue; synthetic accounts labelled in the shell, sign-in panel and
+  people page; Prettier; `pnpm db:init` and `pnpm bootstrap`; docs/DATA_MODEL.md.
+- **Tested:** integration suites "identity and permissions", "tenant isolation" and "data model
+  constraints and seed"; e2e 2 and 10.
+- **Decisions:** which entities are tables and which are not, and why: docs/DATA_MODEL.md.
 - **Known limitations:**
   - No SSO implementation. The session model and authorization are ready for it (SECURITY.md).
   - No MFA, no password reset flow, no self-service invitation. Passwords are set with a script.

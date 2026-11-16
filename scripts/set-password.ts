@@ -14,7 +14,11 @@ async function main() {
   if (!email || !password) throw new Error("Usage: SECONDLOOK_PASSWORD=... pnpm user:set-password user@example.com");
   if (password.length < 12) throw new Error("Use at least 12 characters.");
   const { db, close } = await getHandle();
-  const rows = await db.update(schema.users).set({ passwordHash: await hashPassword(password) }).where(eq(schema.users.email, email)).returning({ id: schema.users.id });
+  const rows = await db
+    .update(schema.users)
+    .set({ passwordHash: await hashPassword(password) })
+    .where(eq(schema.users.email, email))
+    .returning({ id: schema.users.id });
   await close();
   if (!rows.length) throw new Error(`No user with email ${email}.`);
   console.log(`Password set for ${email}.`);

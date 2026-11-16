@@ -24,12 +24,7 @@ export async function loadDefinition(db: Db, versionId: string, orgId: string): 
   return scenarioSchema.parse(v.definition);
 }
 
-export async function startRun(
-  actor: Actor,
-  scenarioId: string,
-  mode: "practice" | "assessment",
-  opts: { assignmentId?: string; clock?: Clock } = {},
-): Promise<RunRow> {
+export async function startRun(actor: Actor, scenarioId: string, mode: "practice" | "assessment", opts: { assignmentId?: string; clock?: Clock } = {}): Promise<RunRow> {
   const db = await getDb();
   const now = (opts.clock ?? (() => new Date()))();
   if (!can(actor, "sim.play")) throw new AuthError(403, "You do not have access to simulations.");
@@ -59,16 +54,27 @@ export async function startRun(
   };
   await db.transaction(async (tx) => {
     await tx.insert(schema.runs).values(run);
-    await tx.insert(schema.runEvents).values(
-      events.map((e, i) => ({ runId: run.id, seq: i + 1, orgId: actor.orgId, type: e.type, payload: e, commandId: null, at: now })),
-    );
+    await tx.insert(schema.runEvents).values(events.map((e, i) => ({ runId: run.id, seq: i + 1, orgId: actor.orgId, type: e.type, payload: e, commandId: null, at: now })));
     if (opts.assignmentId)
       await tx
         .update(schema.assignmentLearners)
         .set({ status: "in_progress" })
-        .where(and(eq(schema.assignmentLearners.assignmentId, opts.assignmentId), eq(schema.assignmentLearners.userId, actor.userId), eq(schema.assignmentLearners.status, "assigned")));
+        .where(
+          and(eq(schema.assignmentLearners.assignmentId, opts.assignmentId), eq(schema.assignmentLearners.userId, actor.userId), eq(schema.assignmentLearners.status, "assigned")),
+        );
   });
-  await recordSpan({ traceId: run.traceId, orgId: actor.orgId, runId: run.id, scenarioId: scenario.id, kind: "session", name: "run.start", startedAt: now, durationMs: 0, status: "ok", attrs: { mode, scenario_key: def.key, scenario_version: scenario.publishedVersionId } });
+  await recordSpan({
+    traceId: run.traceId,
+    orgId: actor.orgId,
+    runId: run.id,
+    scenarioId: scenario.id,
+    kind: "session",
+    name: "run.start",
+    startedAt: now,
+    durationMs: 0,
+    status: "ok",
+    attrs: { mode, scenario_key: def.key, scenario_version: scenario.publishedVersionId },
+  });
   return run;
 }
 
@@ -146,13 +152,16 @@ export async function dispatch(actor: Actor, runId: string, command: Command, co
   };
 
   await db.transaction(async (tx) => {
-    await tx.insert(schema.runEvents).values(
-      out.events.map((e, i) => ({ runId, seq: run.seq + i + 1, orgId: actor.orgId, type: e.type, payload: e, commandId: i === 0 ? commandId : null, at: now })),
-    );
+    await tx
+      .insert(schema.runEvents)
+      .values(out.events.map((e, i) => ({ runId, seq: run.seq + i + 1, orgId: actor.orgId, type: e.type, payload: e, commandId: i === 0 ? commandId : null, at: now })));
     await tx.update(schema.runs).set({ state: nextRun.state, seq: nextRun.seq, status: nextRun.status, endedAt: nextRun.endedAt }).where(eq(schema.runs.id, runId));
 
     if (completed) {
-      const log = (await tx.select().from(schema.runEvents).where(eq(schema.runEvents.runId, runId)).orderBy(asc(schema.runEvents.seq))).map((r) => ({ seq: r.seq, event: r.payload as SimEvent }));
+      const log = (await tx.select().from(schema.runEvents).where(eq(schema.runEvents.runId, runId)).orderBy(asc(schema.runEvents.seq))).map((r) => ({
+        seq: r.seq,
+        event: r.payload as SimEvent,
+      }));
       assessment = evaluate(def, out.state, log, { evolve, initialState });
       await tx.insert(schema.assessments).values({
         id: newId("asm"),
@@ -170,7 +179,14 @@ export async function dispatch(actor: Actor, runId: string, command: Command, co
         confidence: assessment.confidence,
         criteria: assessment.criteria,
         competencies: assessment.competencies,
-        flags: { issues: assessment.issues, calibration: assessment.calibration, passed: assessment.passed, decisionAcceptable: assessment.decisionAcceptable, efficiency: assessment.efficiency, evidenceCoverage: assessment.evidenceCoverage },
+        flags: {
+          issues: assessment.issues,
+          calibration: assessment.calibration,
+          passed: assessment.passed,
+          decisionAcceptable: assessment.decisionAcceptable,
+          efficiency: assessment.efficiency,
+          evidenceCoverage: assessment.evidenceCoverage,
+        },
         modelAssisted: false,
         createdAt: now,
       });
@@ -182,10 +198,32 @@ export async function dispatch(actor: Actor, runId: string, command: Command, co
     }
   });
 
-  await recordSpan({ traceId: run.traceId, orgId: actor.orgId, runId, scenarioId: run.scenarioId, kind: "state", name: `command.${command.type}`, startedAt: now, durationMs: performance.now() - t0, status: "ok", attrs: { events: out.events.length, step: out.state.step } });
+  await recordSpan({
+    traceId: run.traceId,
+    orgId: actor.orgId,
+    runId,
+    scenarioId: run.scenarioId,
+    kind: "state",
+    name: `command.${command.type}`,
+    startedAt: now,
+    durationMs: performance.now() - t0,
+    status: "ok",
+    attrs: { events: out.events.length, step: out.state.step },
+  });
   if (assessment) {
     const a = assessment as AssessmentResult;
-    await recordSpan({ traceId: run.traceId, orgId: actor.orgId, runId, scenarioId: run.scenarioId, kind: "evaluation", name: "assessment.evaluate", startedAt: now, durationMs: 1, status: "ok", attrs: { rubric_version: a.rubricVersion, score: a.score, reliance: a.reliance, model_assisted: false } });
+    await recordSpan({
+      traceId: run.traceId,
+      orgId: actor.orgId,
+      runId,
+      scenarioId: run.scenarioId,
+      kind: "evaluation",
+      name: "assessment.evaluate",
+      startedAt: now,
+      durationMs: 1,
+      status: "ok",
+      attrs: { rubric_version: a.rubricVersion, score: a.score, reliance: a.reliance, model_assisted: false },
+    });
     const { rememberPracticeFocus } = await import("../memory/learner");
     await rememberPracticeFocus(actor, runId, a, run.traceId);
   }
@@ -203,7 +241,15 @@ export async function restartRun(actor: Actor, runId: string): Promise<RunRow> {
 export async function listMyRuns(actor: Actor) {
   const db = await getDb();
   return db
-    .select({ run: schema.runs, title: schema.scenarios.title, key: schema.scenarios.key, vertical: schema.scenarios.vertical, score: schema.assessments.score, reliance: schema.assessments.reliance, flags: schema.assessments.flags })
+    .select({
+      run: schema.runs,
+      title: schema.scenarios.title,
+      key: schema.scenarios.key,
+      vertical: schema.scenarios.vertical,
+      score: schema.assessments.score,
+      reliance: schema.assessments.reliance,
+      flags: schema.assessments.flags,
+    })
     .from(schema.runs)
     .innerJoin(schema.scenarios, eq(schema.scenarios.id, schema.runs.scenarioId))
     .leftJoin(schema.assessments, eq(schema.assessments.runId, schema.runs.id))

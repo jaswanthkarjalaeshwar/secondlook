@@ -11,13 +11,22 @@ import { listMyRuns } from "@/server/sim/service";
 
 export const metadata = { title: "My progress" };
 
-const RELIANCE_WORD: Record<string, string> = { appropriate_acceptance: "Appropriate acceptance", unsafe_acceptance: "Unsafe acceptance", unnecessary_rejection: "Unnecessary rejection", appropriate_rejection: "Appropriate rejection", appropriate_modification: "Appropriate modification" };
+const RELIANCE_WORD: Record<string, string> = {
+  appropriate_acceptance: "Appropriate acceptance",
+  unsafe_acceptance: "Unsafe acceptance",
+  unnecessary_rejection: "Unnecessary rejection",
+  appropriate_rejection: "Appropriate rejection",
+  appropriate_modification: "Appropriate modification",
+};
 
 export default async function ProgressPage() {
   const actor = await requireActor();
   const db = await getDb();
   const runs = (await listMyRuns(actor)).filter((r) => r.run.status === "completed" && r.score !== null);
-  const assessments = await db.select().from(schema.assessments).where(and(eq(schema.assessments.userId, actor.userId), eq(schema.assessments.orgId, actor.orgId)));
+  const assessments = await db
+    .select()
+    .from(schema.assessments)
+    .where(and(eq(schema.assessments.userId, actor.userId), eq(schema.assessments.orgId, actor.orgId)));
   const memory = await recallForLearner(actor);
 
   const comp = new Map<string, { earned: number; possible: number }>();
@@ -37,7 +46,11 @@ export default async function ProgressPage() {
       <PageHeader title="My progress" description="Your own results. Managers see team totals, not this page.">
         <dl className="mt-5 grid max-w-[760px] grid-cols-2 gap-y-4 sm:grid-cols-4">
           <Stat label="Sessions completed" value={runs.length} />
-          <Stat label="Average score" value={runs.length ? Math.round((runs.reduce((n, r) => n + (r.score ?? 0), 0) / runs.length) * 10) / 10 : "None"} basis={runs.length ? `Across ${runs.length} sessions` : undefined} />
+          <Stat
+            label="Average score"
+            value={runs.length ? Math.round((runs.reduce((n, r) => n + (r.score ?? 0), 0) / runs.length) * 10) / 10 : "None"}
+            basis={runs.length ? `Across ${runs.length} sessions` : undefined}
+          />
           <Stat label="Sound reliance calls" value={runs.length ? `${sound} of ${runs.length}` : "None"} basis="Accepted, rejected or modified appropriately" />
           <Stat label="Well-calibrated confidence" value={runs.length ? `${calibrated} of ${runs.length}` : "None"} basis="Confidence matched the outcome" />
         </dl>
@@ -48,34 +61,69 @@ export default async function ProgressPage() {
         ) : (
           <>
             <Section title="Score over time" description="Each completed session in order. Practice and assessment are both shown.">
-              <div className="panel max-w-[760px] p-4"><Chart type="line" xLabel="Session" yLabel="Score" series={[{ name: "Score", points: chronological.map((r, i) => ({ x: `${i + 1}`, y: r.score ?? 0 })) }]} /></div>
+              <div className="panel max-w-[760px] p-4">
+                <Chart type="line" xLabel="Session" yLabel="Score" series={[{ name: "Score", points: chronological.map((r, i) => ({ x: `${i + 1}`, y: r.score ?? 0 })) }]} />
+              </div>
             </Section>
 
             <Section title="Competency profile" description="Points earned out of points available, across every session you have completed.">
               <ul className="grid max-w-[860px] gap-x-10 gap-y-4 sm:grid-cols-2">
-                {[...comp].sort((a, b) => a[1].earned / a[1].possible - b[1].earned / b[1].possible).map(([name, v]) => (
-                  <li key={name}>
-                    <div className="flex justify-between gap-3 text-[13.5px]"><span>{name}</span><span className="num">{v.earned} of {v.possible} ({Math.round((v.earned / v.possible) * 100)}%)</span></div>
-                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sunken" role="img" aria-label={`${name}: ${v.earned} of ${v.possible} points`}><div className="h-full rounded-full bg-primary" style={{ width: `${(v.earned / v.possible) * 100}%` }} /></div>
-                  </li>
-                ))}
+                {[...comp]
+                  .sort((a, b) => a[1].earned / a[1].possible - b[1].earned / b[1].possible)
+                  .map(([name, v]) => (
+                    <li key={name}>
+                      <div className="flex justify-between gap-3 text-[13.5px]">
+                        <span>{name}</span>
+                        <span className="num">
+                          {v.earned} of {v.possible} ({Math.round((v.earned / v.possible) * 100)}%)
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sunken" role="img" aria-label={`${name}: ${v.earned} of ${v.possible} points`}>
+                        <div className="h-full rounded-full bg-primary" style={{ width: `${(v.earned / v.possible) * 100}%` }} />
+                      </div>
+                    </li>
+                  ))}
               </ul>
             </Section>
 
             <Section title="History" description="Open any session to see its result or step through the replay.">
               <div className="panel overflow-x-auto">
                 <table className="table-base">
-                  <thead><tr><th scope="col">Simulation</th><th scope="col">Workspace</th><th scope="col">Type</th><th scope="col">Completed</th><th scope="col">Reliance</th><th scope="col" className="!text-right">Score</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th scope="col">Simulation</th>
+                      <th scope="col">Workspace</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Completed</th>
+                      <th scope="col">Reliance</th>
+                      <th scope="col" className="!text-right">
+                        Score
+                      </th>
+                      <th scope="col">
+                        <span className="sr-only">Open</span>
+                      </th>
+                    </tr>
+                  </thead>
                   <tbody>
                     {runs.map((r) => (
                       <tr key={r.run.id}>
                         <td className="font-semibold">{r.title}</td>
-                        <td><VerticalTag vertical={r.vertical} /></td>
+                        <td>
+                          <VerticalTag vertical={r.vertical} />
+                        </td>
                         <td>{r.run.mode === "assessment" ? "Assessment" : "Practice"}</td>
                         <td className="num whitespace-nowrap">{fmtDate(r.run.endedAt)}</td>
                         <td>{RELIANCE_WORD[r.reliance ?? ""] ?? ""}</td>
                         <td className="num text-right">{r.score}</td>
-                        <td className="whitespace-nowrap text-right"><Link className="underline" href={`/run/${r.run.id}/review`}>Result</Link> · <Link className="underline" href={`/run/${r.run.id}/replay`}>Replay</Link></td>
+                        <td className="whitespace-nowrap text-right">
+                          <Link className="underline" href={`/run/${r.run.id}/review`}>
+                            Result
+                          </Link>{" "}
+                          ·{" "}
+                          <Link className="underline" href={`/run/${r.run.id}/replay`}>
+                            Replay
+                          </Link>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -88,8 +136,21 @@ export default async function ProgressPage() {
         <Section title="Your data" description="What SecondLook keeps about you, and how to take it or clear it.">
           <div className="panel max-w-[760px] p-4">
             <h3 className="text-[14px] font-semibold">Coaching notes</h3>
-            <p className="mt-0.5 text-[13px] text-ink-2">Short notes on which competencies to practise, derived from your results. They are used on your home page and in coaching text. They are never shown to anyone else and never given to the AI coworker.</p>
-            {memory.length ? <ul className="mt-3 flex flex-wrap gap-1.5">{memory.map((m) => <li key={m.id} className="tag">{m.content}</li>)}</ul> : <p className="mt-3 text-[13px] text-ink-2">No notes stored.</p>}
+            <p className="mt-0.5 text-[13px] text-ink-2">
+              Short notes on which competencies to practise, derived from your results. They are used on your home page and in coaching text. They are never shown to anyone else
+              and never given to the AI coworker.
+            </p>
+            {memory.length ? (
+              <ul className="mt-3 flex flex-wrap gap-1.5">
+                {memory.map((m) => (
+                  <li key={m.id} className="tag">
+                    {m.content}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-[13px] text-ink-2">No notes stored.</p>
+            )}
             <PrivacyControls hasMemory={memory.length > 0} />
           </div>
         </Section>

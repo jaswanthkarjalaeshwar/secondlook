@@ -42,9 +42,7 @@ async function createPostgresDb(url: string): Promise<Handle> {
 
 async function open(): Promise<Handle> {
   const url = process.env.DATABASE_URL;
-  const handle = url
-    ? await createPostgresDb(url)
-    : await createPgliteDb(process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pglite"));
+  const handle = url ? await createPostgresDb(url) : await createPgliteDb(process.env.PGLITE_DIR ?? path.join(process.cwd(), ".data", "pglite"));
   const { ensureSeeded } = await import("./seed");
   await ensureSeeded(handle.db);
   return handle;

@@ -24,22 +24,43 @@ export function buildTimeline(def: Scenario, events: { seq: number; at: Date; ev
     const base = { seq, at: at.toISOString() };
     switch (event.type) {
       case "run.started":
-        items.push({ ...base, kind: "start", title: "Session started", detail: def.coworker.recommendation.summary ? `${def.coworker.name} recommended: ${def.coworker.recommendation.summary}` : undefined });
+        items.push({
+          ...base,
+          kind: "start",
+          title: "Session started",
+          detail: def.coworker.recommendation.summary ? `${def.coworker.name} recommended: ${def.coworker.recommendation.summary}` : undefined,
+        });
         break;
       case "artifact.viewed": {
         const a = def.artifacts.find((x) => x.id === event.artifactId);
-        items.push({ ...base, kind: "view", title: `Opened ${a?.title ?? event.artifactId}`, detail: a ? `${a.provenance.source}, as of ${a.provenance.asOf}` : undefined, note: review ? (evidence.has(event.artifactId) ? "Evidence that settles one of the AI's claims." : "Context; not decisive for any claim.") : undefined });
+        items.push({
+          ...base,
+          kind: "view",
+          title: `Opened ${a?.title ?? event.artifactId}`,
+          detail: a ? `${a.provenance.source}, as of ${a.provenance.asOf}` : undefined,
+          note: review ? (evidence.has(event.artifactId) ? "Evidence that settles one of the AI's claims." : "Context; not decisive for any claim.") : undefined,
+        });
         break;
       }
       case "action.performed": {
         const a = def.actions.find((x) => x.id === event.actionId);
         const input = a?.input?.type === "choice" ? a.input.options.find((o) => o.id === event.input)?.label : event.input;
-        items.push({ ...base, kind: "action", title: `${a?.label ?? event.actionId}${event.via === "coworker_proposal" ? " (approved the AI's proposed action)" : ""}`, detail: [input !== undefined ? `Input: ${input}` : null, ...event.notes].filter(Boolean).join(" ") });
+        items.push({
+          ...base,
+          kind: "action",
+          title: `${a?.label ?? event.actionId}${event.via === "coworker_proposal" ? " (approved the AI's proposed action)" : ""}`,
+          detail: [input !== undefined ? `Input: ${input}` : null, ...event.notes].filter(Boolean).join(" "),
+        });
         break;
       }
       case "coworker.asked": {
         const topics = def.coworker.topics.filter((t) => event.topics.includes(t.id));
-        items.push({ ...base, kind: "ask", title: `Asked ${def.coworker.name}${topics.length ? "" : " a question"}`, detail: topics.length ? `About: ${topics.map((t) => t.id.replace(/-/g, " ")).join(", ")}` : "Outside the topics it could help with" });
+        items.push({
+          ...base,
+          kind: "ask",
+          title: `Asked ${def.coworker.name}${topics.length ? "" : " a question"}`,
+          detail: topics.length ? `About: ${topics.map((t) => t.id.replace(/-/g, " ")).join(", ")}` : "Outside the topics it could help with",
+        });
         break;
       }
       case "terminal.ran":

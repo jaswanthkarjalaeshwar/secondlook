@@ -8,6 +8,13 @@
       "when": 1794769971029,
       "tag": "0000_harsh_stature",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794792579361,
+      "tag": "0001_lyrical_komodo",
+      "breakpoints": true
     }
   ]
 }

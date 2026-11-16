@@ -43,5 +43,4 @@ change is a versioned change.
 
 ## Commits
 
-Clear, conventional messages (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`). The human
-maintainer is the author of record: no assistant names or co-author trailers.
+Clear, conventional messages (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`).

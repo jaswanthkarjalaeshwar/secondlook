@@ -35,7 +35,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       aiMode={runtimeMode()}
       initialView={toLearnerView(def, run.state as RunState)}
       initialTimeline={buildTimeline(def, events, false)}
-      history={chat.map((m) => ({ role: m.role, text: m.text, cites: ((m.meta as { cites?: string[] }).cites ?? []) }))}
+      history={chat.map((m) => ({ role: m.role, text: m.text, cites: (m.meta as { cites?: string[] }).cites ?? [] }))}
     />
   );
 }

@@ -53,7 +53,10 @@ export type GatewayRequest = {
 const requestSchema = z.object({
   agent: z.enum(["coworker", "coaching", "authoring", "qa"]),
   promptVersion: z.string().min(1),
-  messages: z.array(z.object({ role: z.enum(["system", "user", "assistant"]), content: z.string().min(1).max(60_000) })).min(1).max(60),
+  messages: z
+    .array(z.object({ role: z.enum(["system", "user", "assistant"]), content: z.string().min(1).max(60_000) }))
+    .min(1)
+    .max(60),
 });
 
 export type RuntimeMode = "live" | "scripted";

@@ -101,9 +101,7 @@ export function toLearnerView(def: Scenario, state: RunState): LearnerView {
     terminal: def.terminal
       ? {
           host: def.terminal.host,
-          commands: def.terminal.commands
-            .filter((c) => holds(c.availableWhen, state))
-            .map((c) => ({ command: c.command, description: c.description })),
+          commands: def.terminal.commands.filter((c) => holds(c.availableWhen, state)).map((c) => ({ command: c.command, description: c.description })),
         }
       : null,
     metrics: Object.entries(def.metricLabels).map(([key, m]) => ({ key, ...m, value: state.metrics[key] ?? 0 })),

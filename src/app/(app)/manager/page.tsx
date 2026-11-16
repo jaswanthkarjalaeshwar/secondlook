@@ -23,17 +23,30 @@ export default async function ManagerPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title={orgWide ? "Departments" : name} description="Assign simulations and follow how the group is doing. You see who has completed assigned work and group-level results. Individual scores and answers stay with the learner.">
+      <PageHeader
+        title={orgWide ? "Departments" : name}
+        description="Assign simulations and follow how the group is doing. You see who has completed assigned work and group-level results. Individual scores and answers stay with the learner."
+      >
         <RangeFilter days={days} action="/manager" departments={targets.departments.length > 1 ? targets.departments : undefined} departmentId={departmentId} />
       </PageHeader>
       <div className="px-6 py-7 lg:px-8">
         <Section title="Assign a simulation" description="A scenario goes only to people whose department matches its workspace.">
-          <AssignPanel targets={{ departments: targets.departments, teams: targets.teams, users: targets.users, scenarios: targets.scenarios.map((s) => ({ id: s.id, title: s.title, vertical: s.vertical })), titles: targets.titles }} />
+          <AssignPanel
+            targets={{
+              departments: targets.departments,
+              teams: targets.teams,
+              users: targets.users,
+              scenarios: targets.scenarios.map((s) => ({ id: s.id, title: s.title, vertical: s.vertical })),
+              titles: targets.titles,
+            }}
+          />
         </Section>
         <Section title="Assignments" description="Open a row to see who has started and finished.">
           <AssignmentsTable rows={assignments.filter((a) => !departmentId || targets.departments.find((d) => d.id === departmentId)?.vertical === a.vertical)} />
         </Section>
-        <div className="mt-9"><AnalyticsView o={o} scope={name} showDepartments={targets.departments.length > 1 && !departmentId} /></div>
+        <div className="mt-9">
+          <AnalyticsView o={o} scope={name} showDepartments={targets.departments.length > 1 && !departmentId} />
+        </div>
       </div>
     </>
   );

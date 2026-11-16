@@ -25,7 +25,9 @@ export interface LearnerMemoryStore {
 export const postgresMemory: LearnerMemoryStore = {
   async remember(orgId, userId, kind, content, sourceRunId, ttlDays) {
     const db = await getDb();
-    await db.delete(schema.learnerMemory).where(and(eq(schema.learnerMemory.orgId, orgId), eq(schema.learnerMemory.userId, userId), eq(schema.learnerMemory.kind, kind), eq(schema.learnerMemory.content, content)));
+    await db
+      .delete(schema.learnerMemory)
+      .where(and(eq(schema.learnerMemory.orgId, orgId), eq(schema.learnerMemory.userId, userId), eq(schema.learnerMemory.kind, kind), eq(schema.learnerMemory.content, content)));
     await db.insert(schema.learnerMemory).values({ id: newId("mem"), orgId, userId, kind, content, sourceRunId, expiresAt: new Date(Date.now() + ttlDays * 86_400_000) });
   },
   async recall(orgId, userId) {
@@ -33,11 +35,20 @@ export const postgresMemory: LearnerMemoryStore = {
     return db
       .select({ id: schema.learnerMemory.id, kind: schema.learnerMemory.kind, content: schema.learnerMemory.content, createdAt: schema.learnerMemory.createdAt })
       .from(schema.learnerMemory)
-      .where(and(eq(schema.learnerMemory.orgId, orgId), eq(schema.learnerMemory.userId, userId), or(isNull(schema.learnerMemory.expiresAt), gt(schema.learnerMemory.expiresAt, new Date()))));
+      .where(
+        and(
+          eq(schema.learnerMemory.orgId, orgId),
+          eq(schema.learnerMemory.userId, userId),
+          or(isNull(schema.learnerMemory.expiresAt), gt(schema.learnerMemory.expiresAt, new Date())),
+        ),
+      );
   },
   async forget(orgId, userId) {
     const db = await getDb();
-    const rows = await db.delete(schema.learnerMemory).where(and(eq(schema.learnerMemory.orgId, orgId), eq(schema.learnerMemory.userId, userId))).returning({ id: schema.learnerMemory.id });
+    const rows = await db
+      .delete(schema.learnerMemory)
+      .where(and(eq(schema.learnerMemory.orgId, orgId), eq(schema.learnerMemory.userId, userId)))
+      .returning({ id: schema.learnerMemory.id });
     return rows.length;
   },
 };
@@ -52,7 +63,17 @@ export async function rememberPracticeFocus(actor: Actor, runId: string, result:
   const missed = [...new Set(result.criteria.filter((c) => !c.met).map((c) => c.competency))];
   const ttl = await retentionDays(actor.orgId);
   for (const competency of missed) await postgresMemory.remember(actor.orgId, actor.userId, "practice_focus", competency, runId, ttl);
-  await recordSpan({ traceId, orgId: actor.orgId, runId, kind: "memory", name: "memory.write", startedAt: new Date(), durationMs: 1, status: "ok", attrs: { store: "postgres", items: missed.length, kind: "practice_focus" } });
+  await recordSpan({
+    traceId,
+    orgId: actor.orgId,
+    runId,
+    kind: "memory",
+    name: "memory.write",
+    startedAt: new Date(),
+    durationMs: 1,
+    status: "ok",
+    attrs: { store: "postgres", items: missed.length, kind: "practice_focus" },
+  });
 }
 
 export async function recallForLearner(actor: Actor) {

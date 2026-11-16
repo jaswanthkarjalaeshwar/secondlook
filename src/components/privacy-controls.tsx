@@ -26,10 +26,25 @@ export function PrivacyControls({ hasMemory }: { hasMemory: boolean }) {
       >
         Download my data
       </button>
-      <button type="button" className="btn btn-danger btn-sm" disabled={pending || !hasMemory} onClick={() => { if (confirm("Clear your coaching notes? Your results are kept; only the notes are removed.")) start(async () => { const r = await forgetMemory(); setMsg(r.ok ? (r.message ?? "Cleared.") : r.error); }); }}>
+      <button
+        type="button"
+        className="btn btn-danger btn-sm"
+        disabled={pending || !hasMemory}
+        onClick={() => {
+          if (confirm("Clear your coaching notes? Your results are kept; only the notes are removed."))
+            start(async () => {
+              const r = await forgetMemory();
+              setMsg(r.ok ? (r.message ?? "Cleared.") : r.error);
+            });
+        }}
+      >
         Clear coaching notes
       </button>
-      {msg ? <p role="status" className="text-[13px] text-ink-2">{msg}</p> : null}
+      {msg ? (
+        <p role="status" className="text-[13px] text-ink-2">
+          {msg}
+        </p>
+      ) : null}
     </div>
   );
 }

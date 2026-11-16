@@ -74,9 +74,7 @@ const recordBody = z.object({
 });
 const diffBody = z.object({
   file: z.string(),
-  hunks: z.array(
-    z.object({ header: z.string(), lines: z.array(z.object({ t: z.enum(["+", "-", " "]), text: z.string() })) }),
-  ),
+  hunks: z.array(z.object({ header: z.string(), lines: z.array(z.object({ t: z.enum(["+", "-", " "]), text: z.string() })) })),
 });
 const logBody = z.object({
   lines: z.array(z.object({ at: z.string(), level: z.enum(["info", "warn", "error"]), service: z.string(), text: z.string() })),

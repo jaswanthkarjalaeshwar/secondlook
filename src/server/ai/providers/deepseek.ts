@@ -28,9 +28,14 @@ export function deepseekProvider(): LlmProvider {
     id: "deepseek",
     model,
     price(at) {
-      const env = process.env.AI_PRICE_INPUT_PER_MTOK && process.env.AI_PRICE_OUTPUT_PER_MTOK
-        ? { input: Number(process.env.AI_PRICE_INPUT_PER_MTOK), cachedInput: Number(process.env.AI_PRICE_CACHED_INPUT_PER_MTOK ?? process.env.AI_PRICE_INPUT_PER_MTOK), output: Number(process.env.AI_PRICE_OUTPUT_PER_MTOK) }
-        : null;
+      const env =
+        process.env.AI_PRICE_INPUT_PER_MTOK && process.env.AI_PRICE_OUTPUT_PER_MTOK
+          ? {
+              input: Number(process.env.AI_PRICE_INPUT_PER_MTOK),
+              cachedInput: Number(process.env.AI_PRICE_CACHED_INPUT_PER_MTOK ?? process.env.AI_PRICE_INPUT_PER_MTOK),
+              output: Number(process.env.AI_PRICE_OUTPUT_PER_MTOK),
+            }
+          : null;
       if (env) return env;
       const peak = DEFAULT_PRICES[model];
       if (!peak) return null;

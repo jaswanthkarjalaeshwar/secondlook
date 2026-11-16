@@ -77,9 +77,7 @@ export async function loadActor(db: Db, userId: string, sessionMethod: Actor["se
     .innerJoin(schema.roles, eq(schema.roles.id, schema.roleGrants.roleId))
     .where(and(eq(schema.roleGrants.userId, userId), eq(schema.roleGrants.orgId, user.orgId)));
   const roleIds = [...new Set(grantRows.map((g) => g.roleId))];
-  const perms = roleIds.length
-    ? await db.select().from(schema.rolePermissions).where(inArray(schema.rolePermissions.roleId, roleIds))
-    : [];
+  const perms = roleIds.length ? await db.select().from(schema.rolePermissions).where(inArray(schema.rolePermissions.roleId, roleIds)) : [];
 
   const grants: Partial<Record<Permission, Scope>> = {};
   for (const g of grantRows) {

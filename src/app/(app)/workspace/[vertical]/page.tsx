@@ -30,23 +30,41 @@ export default async function WorkspacePage({ params }: { params: Promise<{ vert
     <div data-vertical={vertical}>
       <PageHeader title={VERTICAL_META[vertical].studio} description={`${VERTICAL_META[vertical].department} at ${ATLAS.company}. ${APP_NOTES[vertical]}`}>
         <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Applications in this workspace">
-          {VERTICAL_APPS[vertical].map((a) => <li key={a.key} className="tag">{a.label}</li>)}
+          {VERTICAL_APPS[vertical].map((a) => (
+            <li key={a.key} className="tag">
+              {a.label}
+            </li>
+          ))}
         </ul>
         <div className="mt-5 h-[3px] w-16 rounded-full bg-accent" aria-hidden="true" />
       </PageHeader>
       <div className="px-6 py-7 lg:px-8">
         <Section title="Simulations" description={`${scenarios.length} playable. Each takes place at Atlas and uses the applications above.`}>
           {scenarios.length ? (
-            <ul className="panel divide-y divide-line">{scenarios.map((s) => <ScenarioRow key={s.id} s={s} resume={ctx.open.get(s.id)} assignment={ctx.pending.get(s.id)} last={ctx.last.get(s.id)} />)}</ul>
+            <ul className="panel divide-y divide-line">
+              {scenarios.map((s) => (
+                <ScenarioRow key={s.id} s={s} resume={ctx.open.get(s.id)} assignment={ctx.pending.get(s.id)} last={ctx.last.get(s.id)} />
+              ))}
+            </ul>
           ) : (
             <Empty title="No simulations published yet">A content reviewer publishes simulations for this workspace from the Scenario Studio.</Empty>
           )}
         </Section>
 
-        <Section title="Module catalogue" description="The topics this workspace is designed to cover. A module is playable once a scenario for it has been reviewed and published.">
+        <Section
+          title="Module catalogue"
+          description="The topics this workspace is designed to cover. A module is playable once a scenario for it has been reviewed and published."
+        >
           <div className="panel overflow-x-auto">
             <table className="table-base">
-              <thead><tr><th scope="col">Module</th><th scope="col">Topic</th><th scope="col">What it practises</th><th scope="col">Status</th></tr></thead>
+              <thead>
+                <tr>
+                  <th scope="col">Module</th>
+                  <th scope="col">Topic</th>
+                  <th scope="col">What it practises</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
               <tbody>
                 {modules.map((m) => (
                   <tr key={m.code}>

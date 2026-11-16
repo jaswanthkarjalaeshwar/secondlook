@@ -21,7 +21,15 @@ export default async function HomePage() {
 
   return (
     <>
-      <PageHeader title={`Good to see you, ${actor.name.split(" ")[0]}`} description={`${actor.title} · ${VERTICAL_META[primary].studio}`} actions={<Link href={`/workspace/${primary}`} className="btn btn-secondary">Open your studio</Link>}>
+      <PageHeader
+        title={`Good to see you, ${actor.name.split(" ")[0]}`}
+        description={`${actor.title} · ${VERTICAL_META[primary].studio}`}
+        actions={
+          <Link href={`/workspace/${primary}`} className="btn btn-secondary">
+            Open your studio
+          </Link>
+        }
+      >
         <dl className="mt-5 grid max-w-[720px] grid-cols-2 gap-y-4 sm:grid-cols-4">
           <Stat label="Assigned to you" value={assigned.length} basis={assigned.length ? "Waiting to be completed" : "Nothing outstanding"} />
           <Stat label="In progress" value={ctx.open.size} basis="Paused or unfinished" />
@@ -34,22 +42,36 @@ export default async function HomePage() {
         {assigned.length || inProgress.length ? (
           <Section title="Pick up here" description="Assigned work first, then anything you left unfinished.">
             <ul className="panel divide-y divide-line">
-              {[...assigned, ...inProgress].map((s) => <ScenarioRow key={s.id} s={s} resume={ctx.open.get(s.id)} assignment={ctx.pending.get(s.id)} last={ctx.last.get(s.id)} showVertical={actor.verticals.length > 1} />)}
+              {[...assigned, ...inProgress].map((s) => (
+                <ScenarioRow key={s.id} s={s} resume={ctx.open.get(s.id)} assignment={ctx.pending.get(s.id)} last={ctx.last.get(s.id)} showVertical={actor.verticals.length > 1} />
+              ))}
             </ul>
           </Section>
         ) : null}
 
         {focus.length ? (
           <Section title="Worth practising" description="From your recent sessions. These notes are yours; clear them any time under My progress.">
-            <ul className="flex flex-wrap gap-2">{focus.map((f) => <li key={f} className="tag tag-primary">{f}</li>)}</ul>
+            <ul className="flex flex-wrap gap-2">
+              {focus.map((f) => (
+                <li key={f} className="tag tag-primary">
+                  {f}
+                </li>
+              ))}
+            </ul>
           </Section>
         ) : null}
 
         <Section title="Not yet tried" description="Optional practice in your workspace. Practice sessions do not count as assessments.">
           {fresh.length ? (
-            <ul className="panel divide-y divide-line">{fresh.map((s) => <ScenarioRow key={s.id} s={s} showVertical={actor.verticals.length > 1} />)}</ul>
+            <ul className="panel divide-y divide-line">
+              {fresh.map((s) => (
+                <ScenarioRow key={s.id} s={s} showVertical={actor.verticals.length > 1} />
+              ))}
+            </ul>
           ) : (
-            <Empty title="You have tried everything available">New simulations appear here when your organization publishes them. You can replay any scenario from the library.</Empty>
+            <Empty title="You have tried everything available">
+              New simulations appear here when your organization publishes them. You can replay any scenario from the library.
+            </Empty>
           )}
         </Section>
       </div>

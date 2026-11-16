@@ -87,7 +87,14 @@ export const diff = (id: string, app: string, title: string, summary: string, p:
   },
 });
 
-export const log = (id: string, app: string, title: string, summary: string, p: Prov, lines: [at: string, level: "info" | "warn" | "error", service: string, text: string][]): A => ({
+export const log = (
+  id: string,
+  app: string,
+  title: string,
+  summary: string,
+  p: Prov,
+  lines: [at: string, level: "info" | "warn" | "error", service: string, text: string][],
+): A => ({
   ...base(id, app, title, summary, p),
   kind: "log",
   body: { lines: lines.map(([at, level, service, text]) => ({ at, level, service, text })) },
@@ -99,7 +106,15 @@ export const board = (id: string, app: string, title: string, summary: string, p
   body: { columns: columns.map(([name, cards]) => ({ name, cards: cards.map(([title, meta, tags]) => ({ title, meta, tags })) })) },
 });
 
-export const graph = (id: string, app: string, title: string, summary: string, p: Prov, nodes: [id: string, label: string, status: "ok" | "degraded" | "down"][], edges: [string, string][]): A => ({
+export const graph = (
+  id: string,
+  app: string,
+  title: string,
+  summary: string,
+  p: Prov,
+  nodes: [id: string, label: string, status: "ok" | "degraded" | "down"][],
+  edges: [string, string][],
+): A => ({
   ...base(id, app, title, summary, p),
   kind: "graph",
   body: { nodes: nodes.map(([id, label, status]) => ({ id, label, status })), edges },

@@ -8,15 +8,25 @@ export function PasswordForm() {
   return (
     <form action={action} className="mt-7 space-y-4">
       <div>
-        <label htmlFor="email" className="mb-1.5 block text-[13px] font-semibold">Work email</label>
+        <label htmlFor="email" className="mb-1.5 block text-[13px] font-semibold">
+          Work email
+        </label>
         <input id="email" name="email" type="email" autoComplete="username" required className="field" />
       </div>
       <div>
-        <label htmlFor="password" className="mb-1.5 block text-[13px] font-semibold">Password</label>
+        <label htmlFor="password" className="mb-1.5 block text-[13px] font-semibold">
+          Password
+        </label>
         <input id="password" name="password" type="password" autoComplete="current-password" required className="field" />
       </div>
-      {state?.error ? <p role="alert" className="text-[13px] text-bad">{state.error}</p> : null}
-      <button type="submit" disabled={pending} className="btn btn-primary w-full">{pending ? "Signing in" : "Sign in"}</button>
+      {state?.error ? (
+        <p role="alert" className="text-[13px] text-bad">
+          {state.error}
+        </p>
+      ) : null}
+      <button type="submit" disabled={pending} className="btn btn-primary w-full">
+        {pending ? "Signing in" : "Sign in"}
+      </button>
     </form>
   );
 }

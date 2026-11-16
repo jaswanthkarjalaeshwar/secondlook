@@ -14,6 +14,8 @@ export async function learnerContext(actor: Actor) {
     if ((r.run.status === "active" || r.run.status === "paused") && !open.has(r.run.scenarioId)) open.set(r.run.scenarioId, r.run.id);
     if (r.run.status === "completed" && r.score !== null && !last.has(r.run.scenarioId)) last.set(r.run.scenarioId, { runId: r.run.id, score: r.score });
   }
-  const pending = new Map(assignments.filter((a) => a.status !== "completed").map((a) => [a.scenarioId, { id: a.assignmentId, mode: a.mode, due: a.dueAt ? fmtDay(a.dueAt) : null }]));
+  const pending = new Map(
+    assignments.filter((a) => a.status !== "completed").map((a) => [a.scenarioId, { id: a.assignmentId, mode: a.mode, due: a.dueAt ? fmtDay(a.dueAt) : null }]),
+  );
   return { ...lib, runs, assignments, memory, open, last, pending };
 }

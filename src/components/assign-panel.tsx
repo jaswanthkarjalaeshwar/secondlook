@@ -22,10 +22,13 @@ export function AssignPanel({ targets }: { targets: Targets }) {
   const [pending, start] = useTransition();
 
   const options =
-    targetType === "department" ? targets.departments.map((d) => [d.id, d.name])
-    : targetType === "team" ? targets.teams.map((t) => [t.id, `${t.name} (${targets.departments.find((d) => d.id === t.departmentId)?.name ?? ""})`])
-    : targetType === "role" ? targets.titles.map((t) => [t, t])
-    : targets.users.map((u) => [u.id, `${u.name}, ${u.title}`]);
+    targetType === "department"
+      ? targets.departments.map((d) => [d.id, d.name])
+      : targetType === "team"
+        ? targets.teams.map((t) => [t.id, `${t.name} (${targets.departments.find((d) => d.id === t.departmentId)?.name ?? ""})`])
+        : targetType === "role"
+          ? targets.titles.map((t) => [t, t])
+          : targets.users.map((u) => [u.id, `${u.name}, ${u.title}`]);
   const chosen = targetId || options[0]?.[0] || "";
 
   if (!targets.scenarios.length) return <p className="text-ink-2">There are no published scenarios for the departments you manage.</p>;
@@ -42,27 +45,71 @@ export function AssignPanel({ targets }: { targets: Targets }) {
       }}
     >
       <div>
-        <label htmlFor="as-s" className="mb-1 block text-[12.5px] font-semibold">Scenario</label>
-        <select id="as-s" className="field" value={scenarioId} onChange={(e) => setScenarioId(e.target.value)}>{targets.scenarios.map((s) => <option key={s.id} value={s.id}>{s.title} ({VERTICAL_LABEL[s.vertical]})</option>)}</select>
+        <label htmlFor="as-s" className="mb-1 block text-[12.5px] font-semibold">
+          Scenario
+        </label>
+        <select id="as-s" className="field" value={scenarioId} onChange={(e) => setScenarioId(e.target.value)}>
+          {targets.scenarios.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.title} ({VERTICAL_LABEL[s.vertical]})
+            </option>
+          ))}
+        </select>
       </div>
       <div>
-        <label htmlFor="as-m" className="mb-1 block text-[12.5px] font-semibold">Type</label>
-        <select id="as-m" className="field" value={mode} onChange={(e) => setMode(e.target.value as "practice" | "assessment")}><option value="practice">Practice</option><option value="assessment">Scored assessment</option></select>
+        <label htmlFor="as-m" className="mb-1 block text-[12.5px] font-semibold">
+          Type
+        </label>
+        <select id="as-m" className="field" value={mode} onChange={(e) => setMode(e.target.value as "practice" | "assessment")}>
+          <option value="practice">Practice</option>
+          <option value="assessment">Scored assessment</option>
+        </select>
       </div>
       <div>
-        <label htmlFor="as-t" className="mb-1 block text-[12.5px] font-semibold">Assign by</label>
-        <select id="as-t" className="field" value={targetType} onChange={(e) => { setTargetType(e.target.value as typeof targetType); setTargetId(""); }}><option value="department">Department</option><option value="team">Team</option><option value="role">Job title</option><option value="user">Individual</option></select>
+        <label htmlFor="as-t" className="mb-1 block text-[12.5px] font-semibold">
+          Assign by
+        </label>
+        <select
+          id="as-t"
+          className="field"
+          value={targetType}
+          onChange={(e) => {
+            setTargetType(e.target.value as typeof targetType);
+            setTargetId("");
+          }}
+        >
+          <option value="department">Department</option>
+          <option value="team">Team</option>
+          <option value="role">Job title</option>
+          <option value="user">Individual</option>
+        </select>
       </div>
       <div>
-        <label htmlFor="as-id" className="mb-1 block text-[12.5px] font-semibold">Who</label>
-        <select id="as-id" className="field" value={chosen} onChange={(e) => setTargetId(e.target.value)}>{options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
+        <label htmlFor="as-id" className="mb-1 block text-[12.5px] font-semibold">
+          Who
+        </label>
+        <select id="as-id" className="field" value={chosen} onChange={(e) => setTargetId(e.target.value)}>
+          {options.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
       </div>
       <div>
-        <label htmlFor="as-d" className="mb-1 block text-[12.5px] font-semibold">Due date (optional)</label>
+        <label htmlFor="as-d" className="mb-1 block text-[12.5px] font-semibold">
+          Due date (optional)
+        </label>
         <input id="as-d" type="date" className="field" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
       </div>
-      <button type="submit" className="btn btn-primary" disabled={pending || !chosen}>{pending ? "Assigning" : "Assign"}</button>
-      {msg ? <p role={msg.ok ? "status" : "alert"} className={`md:col-span-2 xl:col-span-6 text-[13px] ${msg.ok ? "text-good" : "text-bad"}`}>{msg.text}</p> : null}
+      <button type="submit" className="btn btn-primary" disabled={pending || !chosen}>
+        {pending ? "Assigning" : "Assign"}
+      </button>
+      {msg ? (
+        <p role={msg.ok ? "status" : "alert"} className={`md:col-span-2 xl:col-span-6 text-[13px] ${msg.ok ? "text-good" : "text-bad"}`}>
+          {msg.text}
+        </p>
+      ) : null}
     </form>
   );
 }
