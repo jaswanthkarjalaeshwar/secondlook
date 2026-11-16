@@ -19,7 +19,9 @@
     "db:init": "tsx scripts/db-init.ts",
     "db:reset": "tsx scripts/reset-db.ts",
     "user:set-password": "tsx scripts/set-password.ts",
-    "eval:prompts": "pnpm dlx promptfoo@latest eval -c evals/promptfooconfig.yaml"
+    "eval:prompts": "pnpm dlx promptfoo@latest eval -c evals/promptfooconfig.yaml",
+    "scenarios:check": "tsx scripts/check-scenarios.ts",
+    "audit:scores": "tsx scripts/audit-scores.ts"
   },
   "dependencies": {
     "@assistant-ui/react": "^0.15.36",

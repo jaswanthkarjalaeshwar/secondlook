@@ -16,6 +16,7 @@ import {
 } from "@assistant-ui/react";
 import { ArrowUp, Check, Square, X } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { TimelineItem } from "@/server/sim/timeline";
 import type { LearnerView } from "@/server/sim/view";
 import { Ring } from "../ui/basics";
 
@@ -24,8 +25,12 @@ export type CoworkerBridge = {
   view: LearnerView;
   openArtifact: (id: string) => void;
   onView: (v: LearnerView) => void;
+  /** The activity log after a message: asking the coworker is itself a recorded step. */
+  onTimeline: (t: TimelineItem[]) => void;
   /** Runs a scenario action the coworker proposed. Resolves with what the simulated world did. */
   approve: (actionId: string) => Promise<string>;
+  /** Records that the learner declined an action the coworker proposed. */
+  decline: (actionId: string) => Promise<void>;
 };
 
 const BridgeContext = createContext<CoworkerBridge | null>(null);
@@ -41,7 +46,9 @@ function makeAdapter(runId: string, getBridge: () => CoworkerBridge): ChatModelA
       const answered = unstable_getMessage().content.find((p) => p.type === "tool-call" && p.result !== undefined);
       if (answered && answered.type === "tool-call") {
         const result = answered.result as { approved: boolean };
-        const outcome = result.approved ? await getBridge().approve((answered.args as { actionId: string }).actionId) : "Understood. I have not done anything.";
+        const actionId = (answered.args as { actionId: string }).actionId;
+        if (!result.approved) await getBridge().decline(actionId);
+        const outcome = result.approved ? await getBridge().approve(actionId) : "Understood. I have not done anything, and I have noted that you declined.";
         yield { content: [{ type: "text" as const, text: outcome }] };
         return;
       }
@@ -51,7 +58,7 @@ function makeAdapter(runId: string, getBridge: () => CoworkerBridge): ChatModelA
       const res = await fetch(`/api/runs/${runId}/chat`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text, commandId: newCommandId() }),
+        body: JSON.stringify({ text, commandId: newCommandId(), challengeClaimId: (last.metadata?.custom as { challengeClaimId?: string } | undefined)?.challengeClaimId }),
         signal: abortSignal,
       });
       if (!res.ok || !res.body) throw new Error((await res.json().catch(() => null))?.error ?? "The message could not be sent. Try again.");
@@ -71,7 +78,7 @@ function makeAdapter(runId: string, getBridge: () => CoworkerBridge): ChatModelA
           if (!line.trim()) continue;
           const ev = JSON.parse(line) as
             | { type: "delta"; text: string }
-            | { type: "final"; cites: string[]; mode: Custom["mode"]; proposal: { actionId: string; label: string } | null; view: LearnerView }
+            | { type: "final"; cites: string[]; mode: Custom["mode"]; proposal: { actionId: string; label: string } | null; view: LearnerView; timeline: TimelineItem[] }
             | { type: "error"; message: string };
           if (ev.type === "delta") {
             reply += ev.text;
@@ -81,6 +88,7 @@ function makeAdapter(runId: string, getBridge: () => CoworkerBridge): ChatModelA
             throw new Error(ev.message);
           } else {
             getBridge().onView(ev.view);
+            getBridge().onTimeline(ev.timeline);
             const custom: Custom = { cites: ev.cites, mode: ev.mode };
             if (ev.proposal) {
               yield {
@@ -197,6 +205,25 @@ function UserMessage() {
   );
 }
 
+export type CoworkerControls = { challenge: (claimId: string, claimText: string) => void };
+
+/** Lets the claims notebook, which sits outside the thread, send a challenge into it. */
+function ControlsBridge({ register }: { register: (c: CoworkerControls | null) => void }) {
+  const aui = useAui();
+  useEffect(() => {
+    register({
+      challenge: (claimId, claimText) =>
+        aui.thread.append({
+          role: "user",
+          content: [{ type: "text", text: `I am not convinced by this: "${claimText}" What is it based on, and what have you not checked?` }],
+          metadata: { custom: { challengeClaimId: claimId } },
+        }),
+    });
+    return () => register(null);
+  }, [aui, register]);
+  return null;
+}
+
 function Starters() {
   const aui = useAui();
   const empty = useAuiState((s) => s.thread.messages.length <= 1);
@@ -223,8 +250,11 @@ export function Coworker({
   history,
   aiMode,
   disabled,
+  registerControls,
 }: {
   runId: string;
+  /** Called with the thread controls once the chat is mounted, and with null when it unmounts. */
+  registerControls: (c: CoworkerControls | null) => void;
   bridge: CoworkerBridge;
   history: ChatHistoryItem[];
   aiMode: "scripted" | "live";
@@ -253,6 +283,7 @@ export function Coworker({
   return (
     <BridgeContext.Provider value={bridge}>
       <AssistantRuntimeProvider runtime={runtime}>
+        <ControlsBridge register={registerControls} />
         <ThreadPrimitive.Root className="flex h-full min-h-0 flex-col">
           <div className="border-b border-line px-3.5 py-2.5">
             <p className="font-semibold">{name}</p>

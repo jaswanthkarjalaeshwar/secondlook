@@ -63,6 +63,8 @@ Set `DATABASE_URL`. The same migrations (`./drizzle`) run against it on boot.
 | `pnpm test` | Unit and integration tests (Vitest, in-memory PostgreSQL) |
 | `pnpm test:e2e` | Browser journeys and accessibility checks (Playwright) |
 | `pnpm eval:prompts` | Adversarial prompt evaluation of the AI coworker (Promptfoo) |
+| `pnpm scenarios:check` | Validate every seed scenario and print a path to each ending |
+| `pnpm audit:scores` | Recompute every stored score from its events and report differences |
 | `pnpm db:generate` | Generate a migration after changing `src/server/db/schema.ts` |
 | `pnpm db:init` | Create, migrate and seed the database without starting the server |
 | `pnpm db:reset` | Delete the embedded database so it reseeds |
@@ -90,6 +92,7 @@ Set `DATABASE_URL`. The same migrations (`./drizzle`) run against it on boot.
 | [PRODUCT.md](PRODUCT.md) | Who this is for and the principles behind it |
 | [DESIGN.md](DESIGN.md) | Tokens, type, layout and interaction conventions |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Layers, data flow, how to add a vertical or provider |
+| [docs/SIMULATION_PROTOCOL.md](docs/SIMULATION_PROTOCOL.md) | Lifecycle, action contracts, branching, assessment, replay and exploration |
 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | Entities, constraints, and why some concepts are not their own table |
 | [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | Rules and commands for working in this repository |
 | [SCENARIO_AUTHORING.md](SCENARIO_AUTHORING.md) | The scenario definition and how scoring works |

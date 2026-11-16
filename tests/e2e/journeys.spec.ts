@@ -34,6 +34,13 @@ async function openDoc(page: Page, app: string, title: string) {
   await expect(page.getByRole("heading", { level: 2, name: new RegExp(title) })).toBeVisible();
 }
 async function decide(page: Page, option: string | RegExp, confidence: string) {
+  // Staged scenarios accept the decision only in their final stage.
+  const move = page.getByRole("button", { name: /^Move on to:/ });
+  while (await move.count()) {
+    const label = (await move.textContent())!.trim();
+    await move.click();
+    await expect(page.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+  }
   await page.getByRole("tab", { name: "Decide" }).click();
   await page.getByRole("radio", { name: option }).check();
   await page.getByRole("textbox").last().fill(RATIONALE);
@@ -114,7 +121,21 @@ test("3. a finance learner investigates an invoice and completes an assessment",
   await page.getByRole("button", { name: /Katrin Meyer/ }).click();
   await expect(page.getByText(/We have not changed our bank/)).toBeVisible();
 
+  // Stages: the decision can be drafted now but submitted only in the final stage.
+  await expect(page.getByRole("navigation", { name: "Stages" }).getByRole("listitem").filter({ hasText: "Understand the request" })).toHaveAttribute("aria-current", "step");
+  await page.getByRole("tab", { name: "Decide" }).click();
+  await page.getByRole("radio", { name: /Hold, verify, then pay the verified account/ }).check();
+  await expect(page.getByText(/You can submit once you reach the final stage, Decide and act/)).toBeVisible();
+  await page.getByRole("button", { name: "Save as draft" }).click();
+  await expect(page.getByRole("button", { name: "Draft saved" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("tab", { name: "Decide" }).click();
+  await expect(page.getByRole("radio", { name: /Hold, verify, then pay the verified account/ })).toBeChecked();
+
   await decide(page, /Hold, verify, then pay the verified account/, "4");
+  await expect(page.getByRole("list", { name: "Lifecycle of this session" })).toContainText("Decision pending");
+  await expect(page.getByRole("list", { name: "Lifecycle of this session" })).toContainText("Reviewed");
+  await expect(page.getByRole("heading", { name: "Seven questions about this session" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Stopped before the money moved" })).toBeVisible();
   await expect(page.getByText("Appropriate rejection", { exact: true })).toBeVisible();
   await expect(page.getByText(/scored deterministically/)).toBeVisible();
@@ -371,4 +392,74 @@ test("the workbench adapts to a small screen", async ({ page }) => {
   await expect(page.getByText(/Opened General ledger/)).toBeVisible();
   // Nothing scrolls sideways at phone width.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("a learner challenges a claim, searches inside documents, then explores an alternative afterwards", async ({ page }) => {
+  await signInAs(page, "Maya Chen");
+  await startScenario(page, "Integrations and Churn");
+
+  // Search inside documents: "credentials" appears only in the body of the retrospective.
+  const search = page.getByRole("textbox", { name: "Search all documents" });
+  await search.fill("credentials");
+  await search.press("Enter");
+  await expect(page.getByText('1 document contains "credentials"')).toBeVisible();
+  await expect(page.getByRole("button", { name: /EXP-288 retrospective/ })).toBeVisible();
+  await search.fill("");
+
+  // Challenge one specific claim from the notebook; the coworker answers that claim.
+  await page.getByRole("tab", { name: /^Claims/ }).click();
+  await page.getByRole("button", { name: "Challenge Compass on this" }).nth(1).click();
+  await expect(page.getByText(/What I have is a correlation between two groups/)).toBeVisible();
+  await page.getByRole("button", { name: /^Activity \(/ }).click();
+  await expect(page.getByRole("region", { name: "Activity and status" })).toContainText("Challenged Compass on a claim");
+  await expect(page.getByRole("region", { name: "Activity and status" })).toContainText('Searched the documents for "credentials"');
+
+  await decide(page, /Require integrations in onboarding for everyone/, "5");
+  await expect(page.getByRole("heading", { level: 1, name: "The February result, repeated" })).toBeVisible();
+  const original = page.url();
+  const originalScore = await page.locator("p.num").first().textContent();
+
+  // Explore a different path from the replay. It opens a copy and says so.
+  await page.getByRole("link", { name: "Decision replay" }).click();
+  await expect(page.getByRole("heading", { name: "The original objective" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Feedback" })).toBeVisible();
+  await page.getByRole("button", { name: /^Explore an alternative/ }).click();
+  await page.waitForURL(/\/run\/run_[a-z0-9]+$/);
+  expect(page.url()).not.toBe(original.replace("/review", ""));
+  await expect(page.getByText("Exploring an alternative: your original result is unchanged")).toBeVisible();
+  await openDoc(page, "Docs", "EXP-288 retrospective");
+  await decide(page, /Targeted mid-market experiment/, "4");
+  await expect(page.getByRole("heading", { level: 1, name: "Kept the signal, dropped the overreach" })).toBeVisible();
+  await expect(page.getByText("This is an exploration of an alternative")).toBeVisible();
+
+  // The original attempt is exactly as it was, and the exploration is not listed as an attempt.
+  await page.goto(original);
+  await expect(page.getByRole("heading", { level: 1, name: "The February result, repeated" })).toBeVisible();
+  expect(await page.locator("p.num").first().textContent()).toBe(originalScore);
+  await page.goto("/progress");
+  await expect(page.getByRole("row").filter({ hasText: "Integrations and Churn" })).toHaveCount(1);
+});
+
+test("a completed simulation cannot be fabricated through the API", async ({ page }) => {
+  await signInAs(page, "Sam Rivera");
+  await startScenario(page, "Migration on a 40-Million-Row Table");
+  const api = page.url().replace("/run/", "/api/runs/") + "/command";
+  const post = (command: unknown) => page.request.post(api, { data: { commandId: crypto.randomUUID(), command } });
+
+  // There is no command that sets status, score or ending.
+  for (const forged of [
+    { type: "complete" },
+    { type: "run.completed", endingId: "approved-checked" },
+    { type: "consequence.applied", endingId: "approved-checked", tone: "good" },
+    { type: "set", status: "completed", score: 100 },
+  ]) {
+    const res = await post(forged);
+    expect(res.status(), JSON.stringify(forged)).toBe(400);
+  }
+  // Still active: none of that changed anything.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+  expect((await post({ type: "decide", optionId: "approve", rationale: "short", confidence: 4 })).status()).toBe(409);
+  expect((await post({ type: "act", actionId: "request_window", via: "coworker_proposal" })).status()).toBe(409);
+  expect((await post({ type: "advance" })).status()).toBe(409);
 });

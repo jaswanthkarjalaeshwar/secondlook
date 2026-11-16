@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useState } from "react";
+import { exploreFrom } from "@/app/actions";
 import type { TimelineItem } from "@/server/sim/timeline";
 import { Ring } from "../ui/basics";
 import { Timeline } from "./timeline";
@@ -12,11 +13,13 @@ type Data = {
   chat: { role: "user" | "assistant"; text: string }[];
   opening: string;
   coworker: string;
-  criteria: { label: string; met: boolean; step: number | null }[];
+  criteria: { label: string; met: boolean; step: number | null; feedback: string }[];
 };
+type Feedback = { summary: string; strengths: string[]; gaps: string[]; outcome: string };
+type Explore = { runId: string; lastSeq: number } | null;
 
 /** Steps through a finished session. Everything shown is derived from the stored event log. */
-export function ReplayPlayer({ data, initialStep }: { data: Data; initialStep?: number }) {
+export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: Data; initialStep?: number; explore: Explore; feedback: Feedback }) {
   const seqs = data.timeline.map((t) => t.seq);
   const [index, setIndex] = useState(() => Math.max(0, initialStep ? seqs.findIndex((s) => s >= initialStep) : seqs.length - 1));
   const [playing, setPlaying] = useState(false);
@@ -88,6 +91,19 @@ export function ReplayPlayer({ data, initialStep }: { data: Data; initialStep?: 
           <p className="mt-1 text-[18px] font-semibold leading-snug">{current.title}</p>
           {current.detail ? <p className="mt-1 text-ink-2">{current.detail}</p> : null}
           {current.note ? <p className="mt-2 inline-block rounded-[6px] bg-sunken px-2.5 py-1 text-[13px]">{current.note}</p> : null}
+          {explore ? (
+            <form action={exploreFrom} className="mt-4 border-t border-line pt-3">
+              <input type="hidden" name="runId" value={explore.runId} />
+              <input type="hidden" name="seq" value={Math.min(active, explore.lastSeq)} />
+              <button type="submit" className="btn btn-secondary btn-sm">
+                {active > explore.lastSeq ? "Explore an alternative from just before the decision" : "Explore an alternative from this step"}
+              </button>
+              <p className="mt-1.5 max-w-[62ch] text-[12.5px] text-ink-2">
+                Opens a copy of the session as it stood at that point, for you to take a different path. This attempt, its score and your organization&apos;s reporting are not
+                changed.
+              </p>
+            </form>
+          ) : null}
         </div>
         <div className="mt-6">
           <Timeline items={data.timeline} active={active} />
@@ -131,11 +147,39 @@ export function ReplayPlayer({ data, initialStep }: { data: Data; initialStep?: 
                   <span className={on ? undefined : "text-ink-2"}>
                     {c.label}
                     {c.met ? "" : " (not met)"}
+                    {index >= seqs.length - 1 ? <span className="block text-[12px] text-ink-2">{c.feedback}</span> : null}
                   </span>
                 </li>
               );
             })}
           </ul>
+        </section>
+        <section aria-labelledby="rp-feedback">
+          <h2 id="rp-feedback" className="text-[14px] font-semibold">
+            Feedback
+          </h2>
+          <p className="mt-1 text-[13px] text-ink-2">Outcome: {feedback.outcome}</p>
+          <p className="mt-1.5 text-[13px]">{feedback.summary}</p>
+          {feedback.gaps.length ? (
+            <>
+              <h3 className="mt-3 text-[12.5px] font-semibold text-ink-2">Where to improve</h3>
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-[13px]">
+                {feedback.gaps.map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {feedback.strengths.length ? (
+            <>
+              <h3 className="mt-3 text-[12.5px] font-semibold text-ink-2">What held up</h3>
+              <ul className="mt-1 list-disc space-y-1 pl-4 text-[13px]">
+                {feedback.strengths.map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </section>
         <section aria-labelledby="rp-chat">
           <h2 id="rp-chat" className="text-[14px] font-semibold">

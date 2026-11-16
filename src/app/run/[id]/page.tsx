@@ -32,6 +32,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       key={id}
       runId={id}
       mode={run.mode}
+      exploration={run.explorationOf !== null}
       aiMode={runtimeMode()}
       initialView={toLearnerView(def, run.state as RunState)}
       initialTimeline={buildTimeline(def, events, false)}

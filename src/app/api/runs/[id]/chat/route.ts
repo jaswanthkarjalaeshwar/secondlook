@@ -8,10 +8,16 @@ import { requireActorApi } from "@/server/auth/session";
 import { getDb, schema } from "@/server/db/client";
 import { newId } from "@/server/ids";
 import { matchTopics, type RunState } from "@/server/sim/engine";
-import { CommandError, dispatch, getOwnRun, loadDefinition } from "@/server/sim/service";
+import { CommandError, dispatch, getOwnRun, loadDefinition, listEvents } from "@/server/sim/service";
+import { buildTimeline } from "@/server/sim/timeline";
 import { toLearnerView } from "@/server/sim/view";
 
-const body = z.object({ commandId: z.string().min(8).max(64), text: z.string().trim().min(1).max(2000) });
+const body = z.object({
+  commandId: z.string().min(8).max(64),
+  text: z.string().trim().min(1).max(2000),
+  /** Set when the message is a challenge to one specific claim (the ChallengeAIClaim action). */
+  challengeClaimId: z.string().max(80).optional(),
+});
 
 /**
  * Coworker chat. Streams newline-delimited JSON:
@@ -32,7 +38,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const { text, commandId } = parsed.data;
 
     const def = await loadDefinition(db, run.scenarioVersionId, actor.orgId);
-    const topicIds = matchTopics(def, text);
+    // A challenge names its claim, so the reply is routed by the claim's own words as well as the learner's.
+    const claim = parsed.data.challengeClaimId ? def.coworker.claims.find((c) => c.id === parsed.data.challengeClaimId) : undefined;
+    if (parsed.data.challengeClaimId && !claim) return NextResponse.json({ error: "That claim is not part of this simulation." }, { status: 400 });
+    if (claim) await dispatch(actor, id, { type: "challenge", claimId: claim.id }, `${commandId}:challenge`);
+    const topicIds = matchTopics(def, claim ? `${claim.text} ${text}` : text);
     // The state before the question decides whether the coworker concedes a point.
     const stateBefore = run.state as RunState;
     // Every message is one recorded event, including ones that match no authored topic.
@@ -74,7 +84,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             text: full,
             meta: { mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal },
           });
-          send({ type: "final", mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal, view: toLearnerView(def, stateAfter) });
+          send({
+            type: "final",
+            mode: reply.mode,
+            provider: reply.provider,
+            cites: reply.cites,
+            proposal: reply.proposal,
+            view: toLearnerView(def, stateAfter),
+            timeline: buildTimeline(def, await listEvents(db, id, actor.orgId), false),
+          });
         } catch {
           if (full)
             await db

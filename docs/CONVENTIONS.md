@@ -20,6 +20,8 @@ pnpm verify           # typecheck + lint + format check + unit and integration t
 pnpm format           # Prettier. Run it before verify if you edited by hand.
 pnpm db:init          # create, migrate and seed without starting the server (stop the dev server first)
 pnpm test:e2e         # Playwright journeys; starts its own server and database on port 3411
+pnpm scenarios:check  # validate seed scenarios; run after editing any scenario or the engine
+pnpm audit:scores     # recompute every stored score; run after touching evaluate.ts or engine.ts
 pnpm db:generate      # after editing src/server/db/schema.ts
 pnpm db:reset         # delete the embedded database (stop the dev server first)
 ```

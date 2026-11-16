@@ -48,6 +48,9 @@ That is what makes replay and scoring reproducible.
 The tables behind these modules, and the constraints the database enforces, are described in
 [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
 
+The lifecycle, the action contracts and the assessment rules are specified in
+[docs/SIMULATION_PROTOCOL.md](docs/SIMULATION_PROTOCOL.md).
+
 ## The central rule
 
 **The world is authoritative; the model is a character.**

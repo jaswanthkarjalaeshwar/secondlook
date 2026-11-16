@@ -58,11 +58,21 @@ Delivery, visibility, availability, endings and criteria all use one small langu
 { ran: "command-id" }            the learner ran it in the terminal
 { decided: "option-id" }         the final decision
 { step: 4 }                      at least this many steps have happened
+{ reached: "stage-id" }          the learner has entered that stage
+{ challenged: "claim-id" }       the learner challenged that claim
 { metric: "error_rate", op: "<", value: 1 }
 { all: [...] }  { any: [...] }  { not: ... }
 ```
 
 `{ all: [] }` is always true: use it for the last, catch-all ending.
+
+## Stages
+
+Optional. `stages` is an ordered list of `{ id, title, goal, advanceWhen?, blockedHint }`. The
+learner moves on explicitly; the decision opens in the last stage. Use `{ reached: "..." }` to
+make a document, action or message wait for a stage. Keep the first stage easy to leave
+(`advanceWhen: { step: 1 }`) so nobody is stuck, and give the last stage a message that raises
+the pressure.
 
 ## Actions and effects
 
@@ -70,6 +80,11 @@ An action has a `kind` (`verify`, `operate`, `communicate`, `escalate`, `authori
 `input` (`text`, `choice`, `number`) and one or more `effects`. An effect applies when its `when`
 holds and, for inputs, when `choice`, `over` or `atMost` matches. Effects set or clear flags, set
 metrics, and carry a `note`: the sentence shown to the learner as what the world did.
+
+A text input may carry `initial`: a draft, usually the AI coworker's, that the learner edits
+before sending. Effects can then use `textIncludes` and `textExcludes` (phrase lists, case
+insensitive) so the world reacts to what was actually sent. List the phrasings you can think of;
+anything else falls through to the effect with no text condition.
 
 Make actions change something. A follow-up message with `deliverWhen: { flag: ... }` is the usual
 way for the world to answer back.
@@ -109,6 +124,9 @@ Scoring is deterministic (`src/server/assessment/evaluate.ts`).
 4. **Calibration.** Confidence 4 or 5 on a session that did not pass is overconfident; 1 or 2 on
    one that passed is underconfident.
 5. **Efficiency** is reported against `stepBudget` and never scored.
+6. **Signals and findings.** Each criterion has a `signal` (verification, authorization,
+   proportionality, uncertainty, justification), set explicitly or inferred. Seven findings are
+   derived from them; see docs/SIMULATION_PROTOCOL.md.
 
 Each met criterion stores the sequence number of the event that first satisfied it.
 

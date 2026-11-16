@@ -10,9 +10,9 @@ Last verified: all checks below were run on the commit that introduced this file
 | `pnpm typecheck` | Clean |
 | `pnpm lint` | Clean |
 | `pnpm format:check` | Clean |
-| `pnpm test` | 117 tests passing (unit and integration) |
+| `pnpm test` | 122 tests passing (unit and integration) |
 | `pnpm db:init` | Works on a fresh database and upgrades an existing one |
-| `pnpm test:e2e` | 13 specs passing: 12 learner and admin journeys, accessibility, the shell, and the small-screen workbench |
+| `pnpm test:e2e` | 15 specs passing: 12 learner and admin journeys, accessibility, the shell, the small-screen workbench, challenge and exploration, and forged-completion attempts |
 | `pnpm eval:prompts` | 14 of 14 passing in scripted mode. **Not yet run against a live model.** |
 | `pnpm build` | Succeeds |
 
@@ -51,6 +51,27 @@ Last verified: all checks below were run on the commit that introduced this file
   pause, resume, restart; replay.
 - **Tested:** unit "state machine" and "simulated terminal", determinism for all 12 scenarios;
   integration "running a simulation"; e2e 11 and 12.
+- **Second pass (simulation and assessment):** one protocol for every department
+  (docs/SIMULATION_PROTOCOL.md): a derived ten-phase lifecycle, fourteen typed action contracts,
+  and a closed command schema. Stages with an explicit advance; the four flagships have three
+  each. New recorded actions: search inside documents, challenge a claim, draft a decision,
+  decline an AI proposal. A `consequence.applied` event names the branch that matched. Assessment
+  signals and seven findings per session. `regrade` and `pnpm audit:scores` recompute stored
+  results. "Explore an alternative" makes a what-if copy of a completed run that is excluded from
+  history, memory and reporting. The validator searches for a path to every ending and stage and
+  checks for review text leaking into the learner's view; `pnpm scenarios:check` prints the paths.
+- **Tested:** integration "simulation protocol" (lifecycle, forged approvals, every stored score
+  regraded, exploration leaves the original unchanged, replay after republishing); e2e 3, 14, 15.
+- **Known limitations of this pass:**
+  - Only the four flagships are staged. The other eight are single-stage by design (shorter
+    cases), not by omission of the engine.
+  - Assigned and Available are derived for display; there is no stored "made available" event.
+  - The written rationale is still not scored. "Decision justified" means an acceptable decision
+    reached after opening relevant evidence, which is a deterministic proxy.
+  - The reachability search is bounded (6,000 states). For the seed scenarios it is exhaustive
+    enough to reach every ending; a much larger scenario could get a warning instead of proof.
+  - An exploration starts from a step before the decision. It cannot branch from the middle of a
+    chat reply, and chat history is not copied into it.
 - **Decisions:** event-sourced runs (ADR 0005).
 - **Known limitations:** terminal scrollback is browser state and is lost on reload (the commands
   themselves are recorded and appear in the timeline). No time pressure or real-time clock.

@@ -36,14 +36,23 @@ export default async function ReplayPage({ params, searchParams }: { params: Pro
           {d.isOwner ? "" : `, played by ${d.ownerName}`}. Rebuilt from the recorded event log, step by step. Scenario version {d.scenario.version}, rubric{" "}
           <span className="num">{d.assessment.rubricVersion}</span>.
         </p>
+        <section aria-labelledby="rp-objective" className="mt-5 max-w-[78ch] border-l border-line-strong pl-4">
+          <h2 id="rp-objective" className="text-[13px] font-semibold text-ink-2">
+            The original objective
+          </h2>
+          <p className="mt-0.5 text-[15px]">{d.objective}</p>
+          <p className="mt-1 text-[13.5px] text-ink-2">{d.brief}</p>
+        </section>
         <ReplayPlayer
+          explore={d.isOwner && !d.run.explorationOf ? { runId: id, lastSeq: d.lastExplorableSeq } : null}
+          feedback={{ summary: d.coaching.summary, strengths: d.coaching.strengths, gaps: d.coaching.gaps, outcome: d.ending.title }}
           data={{
             timeline: d.timeline,
             available: d.available,
             chat: d.chat,
             opening: d.opening,
             coworker: d.scenario.coworker,
-            criteria: d.assessment.criteria.map((c) => ({ label: c.label, met: c.met, step: c.evidence[0] ?? null })),
+            criteria: d.assessment.criteria.map((c) => ({ label: c.label, met: c.met, step: c.evidence[0] ?? null, feedback: c.feedback })),
           }}
           initialStep={Number(step) || undefined}
         />

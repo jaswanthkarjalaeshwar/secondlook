@@ -12,7 +12,7 @@ import { createSession, demoAccessEnabled, destroySession, homeFor, loadActor, r
 import { createDraft, newVersion, retire, review, runQa, saveDraft, submitForReview } from "@/server/content/service";
 import { getDb, schema } from "@/server/db/client";
 import { VERTICALS } from "@/server/sim/definition";
-import { restartRun, startRun } from "@/server/sim/service";
+import { forkRun, restartRun, startRun } from "@/server/sim/service";
 
 /**
  * Every mutation in the app goes through a server action or a route handler in src/app/api.
@@ -99,6 +99,14 @@ export async function beginRun(form: FormData) {
 export async function restart(form: FormData) {
   const actor = await requireActorApi();
   const run = await restartRun(actor, z.string().max(64).parse(form.get("runId")));
+  redirect(`/run/${run.id}`);
+}
+
+/** Starts a what-if copy of a completed session from the chosen step. The original is never modified. */
+export async function exploreFrom(form: FormData) {
+  const actor = await requireActorApi();
+  const input = z.object({ runId: z.string().max(64), seq: z.coerce.number().int().positive() }).parse({ runId: form.get("runId"), seq: form.get("seq") });
+  const run = await forkRun(actor, input.runId, input.seq);
   redirect(`/run/${run.id}`);
 }
 

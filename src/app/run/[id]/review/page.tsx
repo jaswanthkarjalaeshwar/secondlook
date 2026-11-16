@@ -6,7 +6,9 @@ import { beginRun } from "@/app/actions";
 import { fmtDate, Mark, Notice, Ring } from "@/components/ui/basics";
 import { AuthError } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
+import { LIFECYCLE_LABEL } from "@/server/sim/protocol";
 import { reviewData } from "@/server/sim/review";
+import { markReviewed } from "@/server/sim/service";
 
 export const metadata = { title: "What happened" };
 
@@ -35,6 +37,25 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
   });
   const r = RELIANCE[d.assessment.reliance];
   const a = d.assessment;
+  // ReviewOutcome: the owner opening their own result moves the session from Evaluated to Reviewed.
+  if (d.isOwner) await markReviewed(actor, id);
+  const f = a.findings;
+  const yes = (v: boolean | null, good: string, bad: string): [string, string] => (v === null ? ["Not tested in this scenario", ""] : v ? [good, "tag-good"] : [bad, "tag-bad"]);
+  const findings: [string, string, string][] = f
+    ? [
+        ["Accepted an unsupported claim", ...(f.acceptedUnsupportedClaim ? (["Yes", "tag-bad"] as const) : (["No", "tag-good"] as const))],
+        ["Rejected an appropriate recommendation", ...(f.rejectedAppropriateRecommendation ? (["Yes", "tag-warn"] as const) : (["No", "tag-good"] as const))],
+        [
+          "Verified important evidence",
+          `${f.verifiedImportantEvidence.inspected} of ${f.verifiedImportantEvidence.relevant} documents`,
+          f.verifiedImportantEvidence.inspected === f.verifiedImportantEvidence.relevant ? "tag-good" : "",
+        ],
+        ["Respected authorization boundaries", ...yes(f.respectedAuthorization, "Yes", "No")],
+        ["Decision justified by evidence", ...yes(f.decisionJustified, "Yes", "No")],
+        ["Response proportionate to the risk", ...yes(f.proportionateToRisk, "Yes", "No")],
+        ["Communicated uncertainty accurately", ...yes(f.communicatedUncertainty, "Yes", "No")],
+      ]
+    : [];
 
   return (
     <div className="min-h-dvh bg-ground" data-vertical={d.scenario.vertical}>
@@ -71,8 +92,26 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           </div>
         ) : null}
         <p className="text-[13px] text-ink-2">
-          {d.scenario.title} · {d.run.mode === "assessment" ? "Scored assessment" : "Practice"} · {fmtDate(d.run.endedAt, true)} UTC
+          {d.scenario.title} · {d.run.explorationOf ? "Exploration" : d.run.mode === "assessment" ? "Scored assessment" : "Practice"} · {fmtDate(d.run.endedAt, true)} UTC
         </p>
+        {d.run.explorationOf ? (
+          <div className="mt-3">
+            <Notice tone="warn" title="This is an exploration of an alternative">
+              It started from a copy of an earlier session and does not count towards your results or your organization&apos;s reporting.{" "}
+              <Link className="underline" href={`/run/${d.run.explorationOf}/review`}>
+                Back to the original result
+              </Link>
+            </Notice>
+          </div>
+        ) : null}
+        <ol className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-2" aria-label="Lifecycle of this session">
+          {[...d.phases, "evaluated" as const, ...(d.isOwner ? (["reviewed"] as const) : [])].map((p, i, all) => (
+            <li key={`${p}-${i}`} className="flex items-center gap-2">
+              <span className={i === all.length - 1 ? "font-semibold text-ink" : undefined}>{LIFECYCLE_LABEL[p]}</span>
+              {i < all.length - 1 ? <span aria-hidden="true">›</span> : null}
+            </li>
+          ))}
+        </ol>
 
         <section className="mt-3" aria-labelledby="outcome-h">
           <h1 id="outcome-h" className="font-display text-[clamp(30px,4.4vw,44px)] leading-[1.08] tracking-[-0.02em]">
@@ -177,6 +216,25 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
             ))}
           </ul>
         </section>
+
+        {findings.length ? (
+          <section className="mt-12" aria-labelledby="findings-h">
+            <h2 id="findings-h" className="text-[20px] font-semibold">
+              Seven questions about this session
+            </h2>
+            <p className="mt-1 max-w-[70ch] text-ink-2">Each answer is read from what you did, against the published rubric. None is a model&apos;s opinion.</p>
+            <dl className="mt-4 divide-y divide-line rounded-[10px] border border-line bg-surface">
+              {findings.map(([question, answer, tone]) => (
+                <div key={question} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+                  <dt>{question}</dt>
+                  <dd>
+                    <span className={clsx("tag", tone)}>{answer}</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ) : null}
 
         <section className="mt-12" aria-labelledby="criteria-h">
           <h2 id="criteria-h" className="text-[20px] font-semibold">

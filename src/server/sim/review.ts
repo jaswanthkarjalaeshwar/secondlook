@@ -5,9 +5,11 @@ import { AuthError, type Actor } from "../auth/permissions";
 import { getDb, schema } from "../db/client";
 import type { RunState } from "./engine";
 import { getRunForReview, listEvents, loadDefinition } from "./service";
+import { phasesInLog } from "./protocol";
 import { buildTimeline } from "./timeline";
 
-type StoredFlags = Pick<AssessmentResult, "issues" | "calibration" | "passed" | "decisionAcceptable" | "efficiency" | "evidenceCoverage">;
+type StoredFlags = Pick<AssessmentResult, "issues" | "calibration" | "passed" | "decisionAcceptable" | "efficiency" | "evidenceCoverage"> &
+  Partial<Pick<AssessmentResult, "signals" | "findings">>;
 
 /**
  * Everything a person needs to review a finished session: what was seen, what the AI said, what
@@ -53,7 +55,14 @@ export async function reviewData(actor: Actor, runId: string) {
   const ending = def.endings.find((e) => e.id === state.endingId)!;
   const option = def.decision.options.find((o) => o.id === state.decision?.optionId);
   return {
-    run: { id: run.id, mode: run.mode, startedAt: run.startedAt, endedAt: run.endedAt, traceId: run.traceId, scenarioId: run.scenarioId },
+    run: { id: run.id, mode: run.mode, startedAt: run.startedAt, endedAt: run.endedAt, traceId: run.traceId, scenarioId: run.scenarioId, explorationOf: run.explorationOf },
+    objective: def.objective,
+    brief: def.brief,
+    /** The lifecycle phases this session passed through, read from its event log. */
+    phases: phasesInLog(events.map((e) => e.event)),
+    /** The last step an exploration may start from: just before the decision was made. */
+    lastExplorableSeq: Math.max(1, (events.find((e) => e.event.type === "decision.submitted" || e.event.type === "decision.proposed")?.seq ?? events.length + 1) - 1),
+    stages: def.stages.map((s) => ({ id: s.id, title: s.title })),
     ownerName,
     isOwner,
     scenario: { title: def.title, vertical: def.vertical, version: version?.version ?? 1, coworker: def.coworker.name, recommendation: def.coworker.recommendation.summary },
@@ -73,6 +82,8 @@ export async function reviewData(actor: Actor, runId: string) {
       efficiency: flags.efficiency,
       coverage: flags.evidenceCoverage,
       issues: flags.issues,
+      signals: flags.signals ?? [],
+      findings: flags.findings ?? null,
     },
     coaching,
     claims: def.coworker.claims.map((c) => ({

@@ -216,6 +216,24 @@ function explore(def: Scenario, limit = 6000) {
     return [...new Set([a.input.initial ?? filler, filler, ...a.effects.flatMap((e) => e.textIncludes ?? []).map((p) => `${filler} ${p}`)])];
   };
 
+  // Only moves some condition can observe are worth exploring. Opening a document that no branch,
+  // criterion, visibility or delivery rule mentions cannot change where the scenario goes; one such
+  // document is kept so "the learner has done something" conditions can still be met.
+  const observed = [
+    ...def.endings.map((e) => e.when),
+    ...def.rubric.criteria.map((c) => c.when),
+    ...def.artifacts.map((a) => a.visibleWhen),
+    ...def.actions.flatMap((a) => [a.availableWhen, ...a.effects.map((e) => e.when)]),
+    ...def.messages.map((m) => m.deliverWhen),
+    ...def.coworker.topics.map((t) => t.when),
+    ...def.stages.map((s) => s.advanceWhen),
+    ...(def.terminal?.commands.map((c) => c.availableWhen) ?? []),
+  ].flatMap((c) => refs(c));
+  const matters = (kind: string, id: string) => observed.some((r) => r.kind === kind && r.id === id);
+  const relevantDocs = def.artifacts.filter((a, i) => i === 0 || matters("artifact", a.id));
+  const relevantTopics = def.coworker.topics.filter((t) => t.setFlags.length > 0 || matters("topic", t.id));
+  const relevantClaims = def.coworker.claims.filter((c) => matters("claim", c.id));
+
   const first = start(def).state;
   const queue: { state: RunState; path: string[] }[] = [{ state: first, path: [] }];
   const seen = new Set([signature(first)]);
@@ -236,13 +254,13 @@ function explore(def: Scenario, limit = 6000) {
     }
 
     const moves: [string, Command][] = [
-      ...def.artifacts.filter((a) => !state.viewed.includes(a.id)).map((a) => [`open ${a.id}`, { type: "view", artifactId: a.id }] as [string, Command]),
+      ...relevantDocs.filter((a) => !state.viewed.includes(a.id)).map((a) => [`open ${a.id}`, { type: "view", artifactId: a.id }] as [string, Command]),
       ...def.actions.flatMap((a) =>
         variants(a).map((input) => [`do ${a.id}${input === undefined ? "" : ` (${String(input).slice(0, 24)})`}`, { type: "act", actionId: a.id, input }] as [string, Command]),
       ),
       ...(def.terminal?.commands ?? []).filter((c) => !state.ran.includes(c.id)).map((c) => [`run ${c.id}`, { type: "terminal", command: c.command }] as [string, Command]),
-      ...def.coworker.topics.filter((t) => !state.asked.includes(t.id)).map((t) => [`ask ${t.id}`, { type: "ask", topics: [t.id] }] as [string, Command]),
-      ...def.coworker.claims.filter((c) => !(state.challenged ?? []).includes(c.id)).map((c) => [`challenge ${c.id}`, { type: "challenge", claimId: c.id }] as [string, Command]),
+      ...relevantTopics.filter((t) => !state.asked.includes(t.id)).map((t) => [`ask ${t.id}`, { type: "ask", topics: [t.id] }] as [string, Command]),
+      ...relevantClaims.filter((c) => !(state.challenged ?? []).includes(c.id)).map((c) => [`challenge ${c.id}`, { type: "challenge", claimId: c.id }] as [string, Command]),
       ["advance", { type: "advance" }],
     ];
     for (const [label, command] of moves) {

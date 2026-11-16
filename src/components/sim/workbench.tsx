@@ -13,7 +13,7 @@ import type { TimelineItem } from "@/server/sim/timeline";
 import type { LearnerView } from "@/server/sim/view";
 import { Mark, Notice, Ring } from "../ui/basics";
 import { ArtifactView } from "./artifact-view";
-import { Coworker, type ChatHistoryItem } from "./coworker";
+import { Coworker, type ChatHistoryItem, type CoworkerControls } from "./coworker";
 import { Timeline } from "./timeline";
 
 type Action = LearnerView["actions"][number];
@@ -23,11 +23,23 @@ type CommandBody =
   | { type: "act"; actionId: string; input?: string | number; via?: "learner" | "coworker_proposal" }
   | { type: "terminal"; command: string }
   | { type: "read"; messageId: string }
+  | { type: "search"; query: string }
+  | { type: "propose"; optionId: string }
+  | { type: "reject"; actionId: string }
+  | { type: "advance" }
   | { type: "mark"; claimId: string; verdict: Verdict; artifactIds: string[] }
   | { type: "decide"; optionId: string; rationale: string; confidence: number }
   | { type: "pause" }
   | { type: "resume" };
-type CommandResponse = { view: LearnerView; artifact: Artifact | null; notes: string[]; terminalOutput: string | null; timeline: TimelineItem[]; completed: boolean };
+type CommandResponse = {
+  view: LearnerView;
+  artifact: Artifact | null;
+  notes: string[];
+  terminalOutput: string | null;
+  searchResults: string[] | null;
+  timeline: TimelineItem[];
+  completed: boolean;
+};
 
 const KIND_WORD: Record<Action["kind"], string> = { verify: "Check", operate: "Change", communicate: "Send", escalate: "Escalate", authorize: "Authorize" };
 const VERDICTS: [Verdict, string][] = [
@@ -56,7 +68,10 @@ export function Workbench({
   initialView,
   initialTimeline,
   history,
+  exploration,
 }: {
+  /** True for a what-if copy of a completed attempt. */
+  exploration: boolean;
   runId: string;
   mode: "practice" | "assessment";
   aiMode: "scripted" | "live";
@@ -82,6 +97,13 @@ export function Workbench({
   const [busy, setBusy] = useState(false);
   const [term, setTerm] = useState<{ cmd: string; out: string }[]>([]);
   const [openMessage, setOpenMessage] = useState<string | null>(null);
+  const [hits, setHits] = useState<{ q: string; ids: string[] } | null>(null);
+  const controls = useRef<CoworkerControls | null>(null);
+  const registerControls = useCallback((c: CoworkerControls | null) => {
+    controls.current = c;
+  }, []);
+  // Full-text results apply only while the box still holds the query that produced them.
+  const deepHits = hits && hits.q === query.trim() ? hits : null;
   const paused = view.state.status === "paused";
 
   const send = useCallback(
@@ -147,8 +169,9 @@ export function Workbench({
 
   const visibleDocs = useMemo(() => {
     const q = query.trim().toLowerCase();
+    if (deepHits) return view.artifacts.filter((a) => deepHits.ids.includes(a.id));
     return q ? view.artifacts.filter((a) => `${a.title} ${a.summary} ${a.provenance.source}`.toLowerCase().includes(q)) : view.artifacts.filter((a) => a.app === app);
-  }, [view.artifacts, app, query]);
+  }, [view.artifacts, app, query, deepHits]);
 
   // [ and ] step through the documents currently listed.
   const stepRef = useRef({ visibleDocs, openId, openArtifact });
@@ -233,11 +256,30 @@ export function Workbench({
         </ul>
       </nav>
       <div className="border-b border-line p-2">
-        <label className="relative block">
-          <span className="sr-only">Search all documents</span>
-          <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-ink-3" aria-hidden="true" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all documents" className="field !pl-8" />
-        </label>
+        {/* Typing filters titles at once. Enter searches inside every document, and that search is recorded. */}
+        <form
+          role="search"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const q = query.trim();
+            if (q.length < 2 || paused) return;
+            const out = await send({ type: "search", query: q });
+            if (out?.searchResults) setHits({ q, ids: out.searchResults });
+          }}
+        >
+          <label className="relative block">
+            <span className="sr-only">Search all documents</span>
+            <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-ink-3" aria-hidden="true" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all documents" className="field !pl-8" aria-describedby="search-hint" />
+          </label>
+          <p id="search-hint" className="mt-1 px-0.5 text-[11.5px] text-ink-3">
+            {deepHits
+              ? `${deepHits.ids.length} ${deepHits.ids.length === 1 ? "document contains" : "documents contain"} "${deepHits.q}"`
+              : query
+                ? "Matching titles. Press Enter to search inside documents."
+                : "Press Enter to search inside documents."}
+          </p>
+        </form>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {special && !query ? (
@@ -546,6 +588,17 @@ export function Workbench({
             ) : c.mark ? (
               <p className="mt-1.5 text-[12px] text-ink-3">No document attached. Open one, then choose again to attach it.</p>
             ) : null}
+            <button
+              type="button"
+              className="btn btn-quiet btn-sm mt-1.5 !px-0 underline"
+              disabled={paused}
+              onClick={() => {
+                controls.current?.challenge(c.id, c.text);
+                setSide("coworker");
+              }}
+            >
+              Challenge {view.coworker.name} on this
+            </button>
           </li>
         ))}
       </ul>
@@ -583,10 +636,13 @@ export function Workbench({
           history={history}
           aiMode={aiMode}
           disabled={paused}
+          registerControls={registerControls}
           bridge={{
             view,
             openArtifact,
             onView: setView,
+            onTimeline: setTimeline,
+            decline: async (actionId) => void (await send({ type: "reject", actionId })),
             approve: async (actionId) => {
               const out = await send({ type: "act", actionId, via: "coworker_proposal" });
               return out ? `Done. ${out.notes.join(" ")}` : "That could not be carried out.";
@@ -601,7 +657,7 @@ export function Workbench({
       ) : null}
       {side === "decide" ? (
         <div role="tabpanel" id="panel-decide" aria-labelledby="tab-decide" className="min-h-0 flex-1 overflow-y-auto">
-          <Decide view={view} busy={busy} paused={paused} onSubmit={(d) => send({ type: "decide", ...d })} />
+          <Decide view={view} busy={busy} paused={paused} onPropose={(optionId) => send({ type: "propose", optionId })} onSubmit={(d) => send({ type: "decide", ...d })} />
         </div>
       ) : null}
     </div>
@@ -637,7 +693,9 @@ export function Workbench({
             </p>
           </div>
         </div>
-        <span className={clsx("hidden sm:inline-flex", mode === "assessment" ? "tag tag-primary" : "tag")}>{mode === "assessment" ? "Scored assessment" : "Practice"}</span>
+        <span className={clsx("hidden sm:inline-flex", exploration ? "tag tag-warn" : mode === "assessment" ? "tag tag-primary" : "tag")}>
+          {exploration ? "Exploring an alternative: your original result is unchanged" : mode === "assessment" ? "Scored assessment" : "Practice"}
+        </span>
         <div className="flex w-full flex-wrap items-center justify-between gap-x-5 gap-y-1 sm:ml-auto sm:w-auto sm:justify-end">
           {view.metrics.map((m) => (
             <div key={m.key} className="text-right" aria-live="polite">
@@ -673,6 +731,31 @@ export function Workbench({
         </div>
       </header>
 
+      {view.stages.length ? (
+        <nav aria-label="Stages" className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line bg-ground px-4 py-2">
+          <ol className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {view.stages.map((s, i) => (
+              <li
+                key={s.id}
+                aria-current={s.current ? "step" : undefined}
+                className={clsx("flex items-center gap-1.5 text-[12.5px]", s.current ? "font-semibold text-ink" : s.reached ? "text-ink-2" : "text-ink-3")}
+              >
+                <span className="ring-mark" data-seen={s.reached && !s.current} role="img" aria-label={s.current ? "Current stage" : s.reached ? "Done" : "Not reached"} />
+                <span className="num">{i + 1}</span> {s.title}
+              </li>
+            ))}
+          </ol>
+          <p className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2">{view.stages.find((s) => s.current)?.goal}</p>
+          {view.stages.some((s, i) => s.current && i < view.stages.length - 1) ? (
+            <span className="flex items-center gap-2">
+              {view.advanceHint ? <span className="text-[12px] text-ink-3">{view.advanceHint}</span> : null}
+              <button type="button" className="btn btn-secondary btn-sm" disabled={!view.canAdvance || busy || paused} onClick={() => send({ type: "advance" })}>
+                Move on to: {view.stages[view.stages.findIndex((s) => s.current) + 1]?.title}
+              </button>
+            </span>
+          ) : null}
+        </nav>
+      ) : null}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {desktop ? (
           <>
@@ -1026,14 +1109,17 @@ function Decide({
   view,
   busy,
   paused,
+  onPropose,
   onSubmit,
 }: {
   view: LearnerView;
   busy: boolean;
   paused: boolean;
+  onPropose: (optionId: string) => void;
   onSubmit: (d: { optionId: string; rationale: string; confidence: number }) => void;
 }) {
-  const [optionId, setOptionId] = useState("");
+  // A drafted decision is saved on the server, so it survives leaving and returning.
+  const [optionId, setOptionId] = useState(view.proposal ?? "");
   const [rationale, setRationale] = useState("");
   const [confidence, setConfidence] = useState(0);
   const [confirming, setConfirming] = useState(false);
@@ -1090,9 +1176,19 @@ function Decide({
           ))}
         </div>
       </fieldset>
-      <button type="submit" className="btn btn-primary mt-5 w-full" disabled={!ready || busy || paused}>
-        Submit decision
-      </button>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button type="submit" className="btn btn-primary flex-1" disabled={!ready || busy || paused || !view.canDecide}>
+          Submit decision
+        </button>
+        <button type="button" className="btn btn-secondary" disabled={optionId === "" || optionId === view.proposal || busy || paused} onClick={() => onPropose(optionId)}>
+          {view.proposal && optionId === view.proposal ? "Draft saved" : "Save as draft"}
+        </button>
+      </div>
+      {!view.canDecide ? (
+        <p className="mt-2 text-[12.5px] text-ink-2" role="status">
+          You can submit once you reach the final stage, {view.stages[view.stages.length - 1]?.title}. Until then you can save a draft.
+        </p>
+      ) : null}
 
       <Dialog.Root open={confirming} onOpenChange={setConfirming}>
         <Dialog.Portal>
