@@ -256,16 +256,27 @@ export async function overview(actor: Actor, filters: Filters): Promise<Overview
   };
 }
 
+export type OpsFilters = { days: number; agent?: string; model?: string; provider?: string; scenarioId?: string; status?: string; error?: string };
+
+type CostRow = { calls: number; inputTokens: number; outputTokens: number; costUsd: number | null; costState: string };
+type CostSpan = { inputTokens: number | null; outputTokens: number | null; costUsd: number | null; costState: string };
+
 export type OpsSummary = {
+  totalSpans: number;
   totalCalls: number;
-  byModel: { provider: string; model: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number | null; costState: string }[];
+  byModel: ({ provider: string; model: string } & CostRow)[];
+  byProvider: ({ provider: string } & CostRow)[];
   latency: { avgMs: number | null; p95Ms: number | null };
   errors: { category: string; count: number }[];
   errorRate: Ratio;
+  failedSpans: number;
   daily: { day: string; calls: number; costUsd: number }[];
-  byAgent: { agent: string; calls: number }[];
+  byAgent: { agent: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number | null; costState: string; errors: number; avgMs: number | null; p95Ms: number | null }[];
   byKind: { kind: string; count: number }[];
-  evaluations: { total: number; failed: number };
+  tools: { tool: string; calls: number; failures: number; avgMs: number | null }[];
+  workflows: { workflow: string; runs: number; failed: number; avgMs: number | null }[];
+  evaluations: { total: number; failed: number; bySuite: { name: string; total: number; failed: number }[] };
+  memory: { reads: number; writes: number; total: number; errors: number };
   memoryOps: number;
   recent: {
     id: string;
@@ -288,9 +299,32 @@ export type OpsSummary = {
   }[];
   agents: string[];
   models: string[];
+  providers: string[];
+  errorCategories: string[];
 };
 
-export async function opsSummary(actor: Actor, f: { days: number; agent?: string; model?: string; scenarioId?: string; status?: string }): Promise<OpsSummary> {
+const p95 = (xs: number[]) => {
+  if (!xs.length) return null;
+  const sorted = [...xs].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)];
+};
+
+const emptyCost = (): CostRow => ({ calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costState: "none" });
+
+const addCost = (row: CostRow, s: CostSpan) => {
+  row.calls++;
+  row.inputTokens += s.inputTokens ?? 0;
+  row.outputTokens += s.outputTokens ?? 0;
+  if (s.costState === "unknown") {
+    row.costUsd = null;
+    row.costState = "unknown";
+  } else if (s.costState === "estimated" && row.costUsd !== null) {
+    row.costUsd += s.costUsd ?? 0;
+    row.costState = "estimated";
+  }
+};
+
+export async function opsSummary(actor: Actor, f: OpsFilters): Promise<OpsSummary> {
   assertCan(actor, "aiops.view");
   const db = await getDb();
   const since = new Date(Date.now() - f.days * 86_400_000);
@@ -298,29 +332,28 @@ export async function opsSummary(actor: Actor, f: { days: number; agent?: string
     .select()
     .from(schema.traceSpans)
     .where(and(eq(schema.traceSpans.orgId, actor.orgId), gte(schema.traceSpans.startedAt, since)));
-  const spans = all.filter((s) => (!f.scenarioId || s.scenarioId === f.scenarioId) && (!f.status || s.status === f.status));
+  const spans = all.filter(
+    (s) => (!f.scenarioId || s.scenarioId === f.scenarioId) && (!f.status || s.status === f.status) && (!f.error || s.errorCategory === f.error),
+  );
   const llmAll = spans.filter((s) => s.kind === "llm");
-  const llm = llmAll.filter((s) => (!f.agent || s.agent === f.agent) && (!f.model || s.model === f.model));
+  const llm = llmAll.filter((s) => (!f.agent || s.agent === f.agent) && (!f.model || s.model === f.model) && (!f.provider || s.provider === f.provider));
 
   const models = new Map<string, OpsSummary["byModel"][number]>();
+  const providers = new Map<string, OpsSummary["byProvider"][number]>();
   for (const s of llm) {
-    const key = `${s.provider}/${s.model}`;
-    const row = models.get(key) ?? { provider: s.provider ?? "unknown", model: s.model ?? "unknown", calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, costState: "none" };
-    row.calls++;
-    row.inputTokens += s.inputTokens ?? 0;
-    row.outputTokens += s.outputTokens ?? 0;
-    if (s.costState === "unknown") {
-      row.costUsd = null;
-      row.costState = "unknown";
-    } else if (s.costState === "estimated" && row.costUsd !== null) {
-      row.costUsd += s.costUsd ?? 0;
-      row.costState = "estimated";
-    }
-    models.set(key, row);
+    const modelKey = `${s.provider ?? "unknown"}/${s.model ?? "unknown"}`;
+    const modelRow = models.get(modelKey) ?? { provider: s.provider ?? "unknown", model: s.model ?? "unknown", ...emptyCost() };
+    addCost(modelRow, s);
+    models.set(modelKey, modelRow);
+    const providerKey = s.provider ?? "unknown";
+    const providerRow = providers.get(providerKey) ?? { provider: providerKey, ...emptyCost() };
+    addCost(providerRow, s);
+    providers.set(providerKey, providerRow);
   }
-  const durations = llm.map((s) => s.durationMs).sort((a, b) => a - b);
+
+  const durations = llm.map((s) => s.durationMs);
   const errs = new Map<string, number>();
-  for (const s of llm.filter((x) => x.status === "error")) errs.set(s.errorCategory ?? "unknown", (errs.get(s.errorCategory ?? "unknown") ?? 0) + 1);
+  for (const s of spans.filter((x) => x.status === "error")) errs.set(s.errorCategory ?? "unknown", (errs.get(s.errorCategory ?? "unknown") ?? 0) + 1);
   const days = new Map<string, { calls: number; costUsd: number }>();
   for (const s of llm) {
     const day = s.startedAt.toISOString().slice(0, 10);
@@ -330,19 +363,85 @@ export async function opsSummary(actor: Actor, f: { days: number; agent?: string
     days.set(day, row);
   }
   const countBy = <K extends string>(xs: K[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<K, number>())];
-  const visible = f.agent || f.model ? llm : spans;
+  const visible = f.agent || f.model || f.provider ? llm : spans;
+
+  const agentRows = new Map<string, CostRow & { errors: number; durations: number[] }>();
+  for (const s of llm) {
+    const key = s.agent ?? "unknown";
+    const row = agentRows.get(key) ?? { ...emptyCost(), errors: 0, durations: [] };
+    addCost(row, s);
+    row.errors += s.status === "error" ? 1 : 0;
+    row.durations.push(s.durationMs);
+    agentRows.set(key, row);
+  }
+
+  const toolRows = new Map<string, { calls: number; failures: number; durations: number[] }>();
+  for (const s of spans.filter((x) => x.kind === "tool")) {
+    const row = toolRows.get(s.name) ?? { calls: 0, failures: 0, durations: [] };
+    row.calls++;
+    if (s.status === "error") row.failures++;
+    row.durations.push(s.durationMs);
+    toolRows.set(s.name, row);
+  }
+
+  const workflowRows = new Map<string, { runs: number; failed: number; durations: number[] }>();
+  for (const s of spans.filter((x) => x.kind === "workflow")) {
+    const row = workflowRows.get(s.name) ?? { runs: 0, failed: 0, durations: [] };
+    row.runs++;
+    if (s.status === "error") row.failed++;
+    row.durations.push(s.durationMs);
+    workflowRows.set(s.name, row);
+  }
+
+  const evalRows = new Map<string, { total: number; failed: number }>();
+  for (const s of spans.filter((x) => x.kind === "evaluation")) {
+    const row = evalRows.get(s.name) ?? { total: 0, failed: 0 };
+    row.total++;
+    if (s.status === "error") row.failed++;
+    evalRows.set(s.name, row);
+  }
+
+  const memorySpans = spans.filter((s) => s.kind === "memory");
+  const memoryReads = memorySpans.filter((s) => /read|recall|load|search|retrieve/.test(s.name)).length;
+  const memoryWrites = memorySpans.filter((s) => /write|append|store|remember/.test(s.name)).length;
 
   return {
+    totalSpans: spans.length,
     totalCalls: llm.length,
     byModel: [...models.values()].sort((a, b) => b.calls - a.calls),
-    latency: { avgMs: mean(durations), p95Ms: durations.length ? durations[Math.min(durations.length - 1, Math.floor(durations.length * 0.95))] : null },
-    errors: [...errs].map(([category, count]) => ({ category, count })),
+    byProvider: [...providers.values()].sort((a, b) => b.calls - a.calls),
+    latency: { avgMs: mean(durations), p95Ms: p95(durations) },
+    errors: [...errs].map(([category, count]) => ({ category, count })).sort((a, b) => b.count - a.count),
     errorRate: ratio(llm.filter((s) => s.status === "error").length, llm.length),
+    failedSpans: spans.filter((s) => s.status === "error").length,
     daily: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([day, v]) => ({ day, ...v })),
-    byAgent: countBy(llm.map((s) => s.agent ?? "unknown")).map(([agent, calls]) => ({ agent, calls })),
+    byAgent: [...agentRows]
+      .map(([agent, r]) => ({
+        agent,
+        calls: r.calls,
+        inputTokens: r.inputTokens,
+        outputTokens: r.outputTokens,
+        costUsd: r.costUsd,
+        costState: r.costState,
+        errors: r.errors,
+        avgMs: mean(r.durations),
+        p95Ms: p95(r.durations),
+      }))
+      .sort((a, b) => b.calls - a.calls),
     byKind: countBy(spans.map((s) => s.kind)).map(([kind, count]) => ({ kind, count })),
-    evaluations: { total: spans.filter((s) => s.kind === "evaluation").length, failed: spans.filter((s) => s.kind === "evaluation" && s.status === "error").length },
-    memoryOps: spans.filter((s) => s.kind === "memory").length,
+    tools: [...toolRows]
+      .map(([tool, r]) => ({ tool, calls: r.calls, failures: r.failures, avgMs: mean(r.durations) }))
+      .sort((a, b) => b.calls - a.calls),
+    workflows: [...workflowRows]
+      .map(([workflow, r]) => ({ workflow, runs: r.runs, failed: r.failed, avgMs: mean(r.durations) }))
+      .sort((a, b) => b.runs - a.runs),
+    evaluations: {
+      total: [...evalRows.values()].reduce((n, r) => n + r.total, 0),
+      failed: [...evalRows.values()].reduce((n, r) => n + r.failed, 0),
+      bySuite: [...evalRows].map(([name, r]) => ({ name, ...r })).sort((a, b) => b.total - a.total),
+    },
+    memory: { reads: memoryReads, writes: memoryWrites, total: memorySpans.length, errors: memorySpans.filter((s) => s.status === "error").length },
+    memoryOps: memorySpans.length,
     recent: [...visible]
       .sort((a, b) => +b.startedAt - +a.startedAt)
       .slice(0, 60)
@@ -367,5 +466,7 @@ export async function opsSummary(actor: Actor, f: { days: number; agent?: string
       })),
     agents: [...new Set(llmAll.map((s) => s.agent ?? "unknown"))],
     models: [...new Set(llmAll.map((s) => s.model ?? "unknown"))],
+    providers: [...new Set(llmAll.map((s) => s.provider ?? "unknown"))],
+    errorCategories: [...new Set(spans.filter((s) => s.errorCategory).map((s) => s.errorCategory as string))].sort(),
   };
 }

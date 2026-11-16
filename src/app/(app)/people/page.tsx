@@ -86,6 +86,7 @@ export default async function PeoplePage() {
                 minCohortSize: org.settings.minCohortSize,
                 traceRetentionDays: org.settings.traceRetentionDays,
                 learnerMemoryRetentionDays: org.settings.learnerMemoryRetentionDays,
+                conversationRetentionDays: org.settings.conversationRetentionDays ?? 90,
               }}
             />
           </Section>

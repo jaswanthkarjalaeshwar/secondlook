@@ -169,9 +169,19 @@ export async function changeStatus(userId: string, status: "active" | "suspended
   }
 }
 
-export async function saveRetention(input: { minCohortSize: number; traceRetentionDays: number; learnerMemoryRetentionDays: number }): Promise<ActionResult> {
+export async function saveRetention(input: {
+  minCohortSize: number;
+  traceRetentionDays: number;
+  learnerMemoryRetentionDays: number;
+  conversationRetentionDays: number;
+}): Promise<ActionResult> {
   try {
-    await updateRetention(await requireActorApi(), z.object({ minCohortSize: z.number(), traceRetentionDays: z.number(), learnerMemoryRetentionDays: z.number() }).parse(input));
+    await updateRetention(
+      await requireActorApi(),
+      z
+        .object({ minCohortSize: z.number(), traceRetentionDays: z.number(), learnerMemoryRetentionDays: z.number(), conversationRetentionDays: z.number() })
+        .parse(input),
+    );
     revalidatePath("/people");
     return { ok: true, message: "Privacy settings saved." };
   } catch (e) {
@@ -193,7 +203,10 @@ export async function forgetMemory(userId?: string): Promise<ActionResult> {
     const actor = await requireActorApi();
     const removed = await forgetLearnerMemory(actor, userId ?? actor.userId);
     revalidatePath("/progress");
-    return { ok: true, message: `Removed ${removed} coaching ${removed === 1 ? "note" : "notes"}.` };
+    return {
+      ok: true,
+      message: `Removed ${removed.notes} coaching ${removed.notes === 1 ? "note" : "notes"} and ${removed.conversations} conversation ${removed.conversations === 1 ? "turn" : "turns"}.`,
+    };
   } catch (e) {
     return fail(e);
   }

@@ -3,9 +3,11 @@
 import { useState, useTransition } from "react";
 import { exportMyData, forgetMemory } from "@/app/actions";
 
-export function PrivacyControls({ hasMemory }: { hasMemory: boolean }) {
+export function PrivacyControls({ notes, conversationTurns }: { notes: number; conversationTurns: number }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const hasMemory = notes > 0 || conversationTurns > 0;
+  const turns = `${conversationTurns} stored conversation ${conversationTurns === 1 ? "turn" : "turns"}`;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
       <button
@@ -31,14 +33,14 @@ export function PrivacyControls({ hasMemory }: { hasMemory: boolean }) {
         className="btn btn-danger btn-sm"
         disabled={pending || !hasMemory}
         onClick={() => {
-          if (confirm("Clear your coaching notes? Your results are kept; only the notes are removed."))
+          if (confirm(`Clear your coaching notes and ${turns}? Your results and replays are kept; only the notes and chat transcripts are removed.`))
             start(async () => {
               const r = await forgetMemory();
               setMsg(r.ok ? (r.message ?? "Cleared.") : r.error);
             });
         }}
       >
-        Clear coaching notes
+        Clear notes and conversations
       </button>
       {msg ? (
         <p role="status" className="text-[13px] text-ink-2">

@@ -236,7 +236,11 @@ export function PeopleTable({
   );
 }
 
-export function RetentionForm({ initial }: { initial: { minCohortSize: number; traceRetentionDays: number; learnerMemoryRetentionDays: number } }) {
+export function RetentionForm({
+  initial,
+}: {
+  initial: { minCohortSize: number; traceRetentionDays: number; learnerMemoryRetentionDays: number; conversationRetentionDays: number };
+}) {
   const [v, setV] = useState(initial);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -275,6 +279,7 @@ export function RetentionForm({ initial }: { initial: { minCohortSize: number; t
         {field("minCohortSize", "Minimum group size", "Group results are hidden below this many learners. 3 to 50.", 3, 50)}
         {field("traceRetentionDays", "AI trace retention (days)", "How long model call records are kept for the operations console. 1 to 365.", 1, 365)}
         {field("learnerMemoryRetentionDays", "Coaching note retention (days)", "How long a learner's practice notes are kept. 7 to 730.", 7, 730)}
+        {field("conversationRetentionDays", "Conversation retention (days)", "How long a learner's coworker chat turns are kept. 1 to 365.", 1, 365)}
       </div>
       <div className="mt-4 flex items-center gap-3">
         <button type="submit" className="btn btn-primary" disabled={pending}>

@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { requireActor } from "@/server/auth/session";
 import { getDb, schema } from "@/server/db/client";
 import { recallForLearner } from "@/server/memory/learner";
+import { countConversationTurns } from "@/server/memory/session";
 import { listMyRuns } from "@/server/sim/service";
 
 export const metadata = { title: "My progress" };
@@ -28,6 +29,7 @@ export default async function ProgressPage() {
     .from(schema.assessments)
     .where(and(eq(schema.assessments.userId, actor.userId), eq(schema.assessments.orgId, actor.orgId), eq(schema.assessments.exploration, false)));
   const memory = await recallForLearner(actor);
+  const conversationTurns = await countConversationTurns(actor.orgId, actor.userId);
 
   const comp = new Map<string, { earned: number; possible: number }>();
   for (const a of assessments)
@@ -151,7 +153,19 @@ export default async function ProgressPage() {
             ) : (
               <p className="mt-3 text-[13px] text-ink-2">No notes stored.</p>
             )}
-            <PrivacyControls hasMemory={memory.length > 0} />
+
+            <h3 className="mt-5 text-[14px] font-semibold">Conversations</h3>
+            <p className="mt-0.5 text-[13px] text-ink-2">
+              Messages you exchange with the AI coworker are stored with that session so you can review them in the replay. They are scoped to one session, never shown to anyone else, never given to later
+              sessions, and deleted when your organization&apos;s retention period ends.
+            </p>
+            <p className="mt-3 text-[13px] text-ink-2">
+              {conversationTurns === 0
+                ? "No conversation turns stored."
+                : `${conversationTurns} stored conversation ${conversationTurns === 1 ? "turn" : "turns"} across your sessions.`}
+            </p>
+
+            <PrivacyControls notes={memory.length} conversationTurns={conversationTurns} />
           </div>
         </Section>
       </div>
