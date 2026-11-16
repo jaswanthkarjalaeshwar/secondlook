@@ -10,8 +10,12 @@ export type OrgSettings = {
   minCohortSize: number;
   traceRetentionDays: number;
   learnerMemoryRetentionDays: number;
+  /** How long stored coworker chat turns are kept. Omitted on older organizations = 90 days. */
+  conversationRetentionDays?: number;
   /** Seeded demonstration data. Surfaces a visible "synthetic data" label on dashboards. */
   synthetic: boolean;
+  /** Model calls this organization may make per UTC day. Omitted = the installation default. */
+  aiDailyCallLimit?: number;
 };
 
 export const organizations = pgTable("organizations", {

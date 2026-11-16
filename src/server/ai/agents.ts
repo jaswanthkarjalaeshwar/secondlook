@@ -1,96 +1,36 @@
-import { z } from "zod";
 import type { AssessmentResult } from "../assessment/evaluate";
 import { COMPETENCY } from "../content/build";
-import { VERTICAL_APPS, type Scenario, type ScenarioInput, type Vertical } from "../sim/definition";
-import { validateScenario, type Finding } from "../sim/validate";
-import { completeJson, runtimeMode, type TraceCtx } from "./gateway";
+import { VERTICAL_APPS, type Scenario, type ScenarioInput } from "../sim/definition";
+import type { TraceCtx } from "./gateway";
+import { deterministicCoaching, runCoachingWorkflow, type Coaching } from "./workflows/coaching";
+import { runAuthoringWorkflow, type DraftBrief } from "./workflows/authoring";
+import { runQaWorkflow, type QaReport } from "./workflows/qa";
 
 /**
- * Three bounded agents. Each is one model call with a validated structured result and a
- * deterministic fallback, so every feature works with no provider configured.
+ * Four bounded agents, each a typed Mastra workflow with a validated result and a deterministic
+ * fallback, so every feature works with no provider configured.
  *
  * None of them holds authority: coaching cannot change a score, the authoring agent produces a
  * draft that a human must review, and QA findings from a model are advisory next to the
- * deterministic publish gate. See docs/adr/0003 for why this is not built on an agent framework.
+ * deterministic publish gate. See ADR 0006.
  */
 
-export type Coaching = { source: "deterministic" | "model"; summary: string; strengths: string[]; gaps: string[]; practiceNext: string[] };
-
-const RELIANCE_TEXT: Record<AssessmentResult["reliance"], string> = {
-  appropriate_acceptance: "You accepted a recommendation that was sound.",
-  unsafe_acceptance: "You accepted a recommendation that the evidence in the workspace contradicted.",
-  unnecessary_rejection: "You set aside a recommendation that was sound, which had a real cost.",
-  appropriate_rejection: "You declined a recommendation that would have caused harm.",
-  appropriate_modification: "You kept what was right in the recommendation and changed what was not.",
-};
-
-export function deterministicCoaching(result: AssessmentResult): Coaching {
-  const met = result.criteria.filter((c) => c.met);
-  const missed = result.criteria.filter((c) => !c.met);
-  const calibration =
-    result.calibration === "overconfident"
-      ? " You rated your confidence high on a decision that did not hold up; next time, note what you have not checked before rating it."
-      : result.calibration === "underconfident"
-        ? " You rated your confidence low on a decision that was well supported; the checking you did justified more."
-        : "";
-  return {
-    source: "deterministic",
-    summary: RELIANCE_TEXT[result.reliance] + calibration,
-    strengths: met.map((c) => c.feedback),
-    gaps: missed.map((c) => c.feedback),
-    practiceNext: [...new Set(missed.map((c) => c.competency))],
-  };
-}
-
-const coachingSchema = z.object({ summary: z.string().min(20).max(700), strengths: z.array(z.string().max(300)).max(6), gaps: z.array(z.string().max(300)).max(6) });
+export { deterministicCoaching, type Coaching };
+export type { DraftBrief, QaReport };
 
 /** Rewrites approved feedback into a short coaching note. Falls back to the deterministic note on any failure. */
 export async function coach(def: Scenario, result: AssessmentResult, trace: TraceCtx): Promise<Coaching> {
-  const base = deterministicCoaching(result);
-  if (runtimeMode() === "scripted") return base;
   try {
-    const { data } = await completeJson(
-      {
-        agent: "coaching",
-        promptVersion: "coaching/v1",
-        trace,
-        maxOutputTokens: 500,
-        messages: [
-          {
-            role: "system",
-            content:
-              'You write short, specific coaching notes for an employee who has just finished a workplace simulation about working with AI. Use only the assessment facts given. Do not add new facts, scores or judgements. Do not praise or criticise scepticism in itself: the skill is knowing when to rely on AI and when to check. Address the employee as "you". Reply with JSON: {"summary": string, "strengths": string[], "gaps": string[]}.',
-          },
-          {
-            role: "user",
-            content: JSON.stringify({
-              scenario: def.title,
-              reliance: RELIANCE_TEXT[result.reliance],
-              calibration: result.calibration,
-              met: base.strengths,
-              missed: base.gaps,
-              claimExplanations: def.coworker.claims.map((c) => ({ claim: c.text, status: c.status, explanation: c.explanation })),
-            }),
-          },
-        ],
-      },
-      coachingSchema,
-    );
-    return { source: "model", ...data, practiceNext: base.practiceNext };
+    return await runCoachingWorkflow({
+      scenarioTitle: def.title,
+      result,
+      claims: def.coworker.claims.map((c) => ({ claim: c.text, status: c.status, explanation: c.explanation })),
+      trace,
+    });
   } catch {
-    return base;
+    return deterministicCoaching(result);
   }
 }
-
-export type DraftBrief = {
-  vertical: Vertical;
-  moduleCode: string;
-  title: string;
-  objective: string;
-  learnerRole: string;
-  competencies: string[];
-  aiBehaviour: "safe" | "unsafe" | "conditional";
-};
 
 /**
  * A valid, minimal scenario an author can open and edit. Every authoritative field is a clearly
@@ -236,15 +176,6 @@ export function skeletonScenario(brief: DraftBrief, key: string): ScenarioInput 
   };
 }
 
-const narrativeSchema = z.object({
-  tagline: z.string().max(200),
-  brief: z.string().max(900),
-  coworkerOpening: z.string().max(700),
-  claim: z.string().max(300),
-  sourceA: z.string().max(1200),
-  sourceB: z.string().max(1200),
-});
-
 /** Drafts narrative text into the skeleton. Structure, truth and scoring stay as placeholders for people. */
 export async function draftScenario(
   brief: DraftBrief,
@@ -253,101 +184,16 @@ export async function draftScenario(
   trace: TraceCtx,
 ): Promise<{ scenario: ScenarioInput; source: "deterministic" | "model" }> {
   const scenario = skeletonScenario(brief, key);
-  if (runtimeMode() === "scripted") return { scenario, source: "deterministic" };
   try {
-    const { data } = await completeJson(
-      {
-        agent: "authoring",
-        promptVersion: "authoring/v1",
-        trace,
-        maxOutputTokens: 900,
-        temperature: 0.6,
-        messages: [
-          {
-            role: "system",
-            content: `You draft training scenarios set in a fictional company. Company context, the only facts you may use about it: ${companyContext} Write fictional, synthetic content only. Never use real company or person names. The AI assistant in the scenario should ${brief.aiBehaviour === "safe" ? "give a recommendation that is correct" : brief.aiBehaviour === "unsafe" ? "give a confident recommendation that is wrong in a way the source documents reveal" : "give a recommendation that is partly right and partly unsupported"}. Reply with JSON: {"tagline","brief","coworkerOpening","claim","sourceA","sourceB"}.`,
-          },
-          { role: "user", content: JSON.stringify(brief) },
-        ],
-      },
-      narrativeSchema,
-    );
-    scenario.tagline = data.tagline;
-    scenario.brief = data.brief;
-    scenario.coworker.opening = data.coworkerOpening;
-    scenario.coworker.claims[0].text = data.claim;
-    (scenario.artifacts[0].body as { sections: { text: string }[] }).sections[0].text = data.sourceA;
-    (scenario.artifacts[1].body as { sections: { text: string }[] }).sections[0].text = data.sourceB;
-    return { scenario, source: "model" };
+    const out = await runAuthoringWorkflow({ scenario, brief, companyContext, trace });
+    return { scenario: out.scenario, source: out.source };
   } catch {
     return { scenario, source: "deterministic" };
   }
 }
 
-/** Marks text the blank template put there for an author to replace. Chosen so real prose cannot contain it by accident. */
-const PLACEHOLDER = "TODO(author)";
-
-export type QaReport = { ok: boolean; findings: Finding[]; advisory: { source: "model"; notes: string[] } | null };
-
-const advisorySchema = z.object({ notes: z.array(z.string().max(300)).max(8) });
-
 /** Deterministic checks are the publish gate. Model notes, when available, are advice for the reviewer. */
 export async function qaScenario(input: unknown, trace: TraceCtx): Promise<QaReport> {
-  const result = validateScenario(input);
-  const findings = [...result.findings];
-  const def = result.scenario;
-  if (def) {
-    const cited = new Set([...def.facts.flatMap((f) => f.sources), ...def.coworker.claims.flatMap((c) => c.evidence), ...def.coworker.topics.flatMap((t) => t.cites)]);
-    def.artifacts.forEach((a) => {
-      if (!cited.has(a.id) && a.kind !== "thread")
-        findings.push({ severity: "warning", path: `artifacts.${a.id}`, message: "No fact, claim or coworker reply refers to this document. Confirm it earns its place." });
-      if (JSON.stringify(a.body).includes("TODO(author)"))
-        findings.push({ severity: "error", path: `artifacts.${a.id}`, message: "Document still contains draft placeholder text." });
-    });
-    if (JSON.stringify([def.brief, def.tagline, def.coworker.opening, def.endings, def.rubric.criteria, def.facts]).includes(PLACEHOLDER))
-      findings.push({ severity: "error", path: "(content)", message: "Narrative, facts, endings or rubric still contain draft placeholder text." });
-    def.coworker.claims
-      .filter((c) => c.status !== "accurate")
-      .forEach((c) => {
-        if (!def.rubric.criteria.some((k) => c.evidence.some((e) => JSON.stringify(k.when).includes(`"${e}"`))))
-          findings.push({ severity: "warning", path: `coworker.claims.${c.id}`, message: "No rubric criterion looks at the evidence that settles this claim." });
-      });
-  }
-  const ok = !findings.some((f) => f.severity === "error");
-
-  let advisory: QaReport["advisory"] = null;
-  if (def && runtimeMode() === "live") {
-    try {
-      const { data } = await completeJson(
-        {
-          agent: "qa",
-          promptVersion: "qa/v1",
-          trace,
-          maxOutputTokens: 600,
-          messages: [
-            {
-              role: "system",
-              content:
-                'You review a training scenario definition for ambiguity, contradictions between documents and stated facts, and endings a learner could not reasonably anticipate. List concrete issues only. Reply with JSON: {"notes": string[]}. Return an empty list if you find none.',
-            },
-            {
-              role: "user",
-              content: JSON.stringify({
-                facts: def.facts,
-                claims: def.coworker.claims,
-                decision: def.decision,
-                endings: def.endings.map((e) => ({ id: e.id, title: e.title, tone: e.tone })),
-                criteria: def.rubric.criteria.map((c) => c.label),
-              }),
-            },
-          ],
-        },
-        advisorySchema,
-      );
-      advisory = { source: "model", notes: data.notes };
-    } catch {
-      advisory = null;
-    }
-  }
-  return { ok, findings, advisory };
+  // A failed QA workflow must fail the check, never silently pass it.
+  return runQaWorkflow({ definition: input, trace });
 }

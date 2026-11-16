@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { assertCan, AuthError, can, managedDepartments, type Actor } from "../auth/permissions";
 import { audit } from "../content/service";
 import { getDb, schema } from "../db/client";
 import { newId } from "../ids";
 import { postgresMemory } from "../memory/learner";
+import { forgetConversationMemory } from "../memory/session";
 import { VERTICALS, type Vertical } from "../sim/definition";
 
 /** Assignments, people and privacy operations. All scoped to the actor's organization. */
@@ -252,6 +253,14 @@ export async function exportLearnerData(actor: Actor, userId: string) {
     .from(schema.assessments)
     .where(and(eq(schema.assessments.userId, userId), eq(schema.assessments.orgId, actor.orgId)));
   const memory = await postgresMemory.recall(actor.orgId, userId);
+  const runIds = runs.map((r) => r.id);
+  const conversations = runIds.length
+    ? await db
+        .select({ runId: schema.chatMessages.runId, role: schema.chatMessages.role, text: schema.chatMessages.text, meta: schema.chatMessages.meta, at: schema.chatMessages.createdAt })
+        .from(schema.chatMessages)
+        .where(and(eq(schema.chatMessages.orgId, actor.orgId), inArray(schema.chatMessages.runId, runIds)))
+        .orderBy(asc(schema.chatMessages.createdAt))
+    : [];
   await audit(actor, "privacy.export", userId);
   return {
     exportedAt: new Date().toISOString(),
@@ -267,18 +276,21 @@ export async function exportLearnerData(actor: Actor, userId: string) {
     })),
     assessments: assessments.map((a) => ({ runId: a.runId, score: a.score, reliance: a.reliance, rubricVersion: a.rubricVersion, criteria: a.criteria, createdAt: a.createdAt })),
     learnerMemory: memory,
+    conversations,
   };
 }
 
-export async function forgetLearnerMemory(actor: Actor, userId: string): Promise<number> {
+/** Removes both learner coaching notes and the learner's stored chat turns. Results are kept. */
+export async function forgetLearnerMemory(actor: Actor, userId: string): Promise<{ notes: number; conversations: number }> {
   assertPrivacy(actor, userId);
   await targetUser(actor, userId);
-  const removed = await postgresMemory.forget(actor.orgId, userId);
-  await audit(actor, "privacy.forget_memory", userId, { removed });
-  return removed;
+  const notes = await postgresMemory.forget(actor.orgId, userId);
+  const conversations = await forgetConversationMemory(actor.orgId, userId);
+  await audit(actor, "privacy.forget_memory", userId, { notes, conversations });
+  return { notes, conversations };
 }
 
-export async function updateRetention(actor: Actor, patch: { minCohortSize: number; traceRetentionDays: number; learnerMemoryRetentionDays: number }) {
+export async function updateRetention(actor: Actor, patch: { minCohortSize: number; traceRetentionDays: number; learnerMemoryRetentionDays: number; conversationRetentionDays: number }) {
   assertCan(actor, "privacy.manage");
   const db = await getDb();
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, actor.orgId));
@@ -288,6 +300,7 @@ export async function updateRetention(actor: Actor, patch: { minCohortSize: numb
     minCohortSize: clamp(patch.minCohortSize, 3, 50),
     traceRetentionDays: clamp(patch.traceRetentionDays, 1, 365),
     learnerMemoryRetentionDays: clamp(patch.learnerMemoryRetentionDays, 7, 730),
+    conversationRetentionDays: clamp(patch.conversationRetentionDays, 1, 365),
   };
   await db.update(schema.organizations).set({ settings }).where(eq(schema.organizations.id, actor.orgId));
   await audit(actor, "org.settings", actor.orgId, settings);

@@ -36,7 +36,23 @@ export type CoworkerBridge = {
 const BridgeContext = createContext<CoworkerBridge | null>(null);
 const useBridge = () => useContext(BridgeContext)!;
 
-type Custom = { cites?: string[]; mode?: "scripted" | "live" | "degraded" };
+type Custom = { cites?: string[]; mode?: "scripted" | "live" | "degraded"; errorCategory?: string | null };
+
+const DEGRADED_REASON: Record<string, string> = {
+  timeout: "the live model took too long",
+  rate_limited: "the live model was busy",
+  network: "the live model could not be reached",
+  provider: "the live model returned an error",
+  auth: "the live model is not configured correctly",
+  invalid_response: "the live model's answer could not be read",
+  quota_exceeded: "your organization's daily AI limit was reached",
+  budget_exceeded: "this session's AI reply limit was reached",
+  circuit_open: "the AI service was paused after repeated errors",
+  output_guard: "the reply was flagged by the output guard",
+  invalid_proposal: "the proposed action did not match this simulation",
+  unexpected_tool_call: "the model asked for a tool it was not offered",
+  workflow_failed: "the reply could not be completed",
+};
 const newCommandId = () => crypto.randomUUID();
 
 function makeAdapter(runId: string, getBridge: () => CoworkerBridge): ChatModelAdapter {
@@ -78,7 +94,15 @@ function makeAdapter(runId: string, getBridge: () => CoworkerBridge): ChatModelA
           if (!line.trim()) continue;
           const ev = JSON.parse(line) as
             | { type: "delta"; text: string }
-            | { type: "final"; cites: string[]; mode: Custom["mode"]; proposal: { actionId: string; label: string } | null; view: LearnerView; timeline: TimelineItem[] }
+            | {
+                type: "final";
+                cites: string[];
+                mode: Custom["mode"];
+                errorCategory?: string | null;
+                proposal: { actionId: string; label: string } | null;
+                view: LearnerView;
+                timeline: TimelineItem[];
+              }
             | { type: "error"; message: string };
           if (ev.type === "delta") {
             reply += ev.text;
@@ -89,7 +113,7 @@ function makeAdapter(runId: string, getBridge: () => CoworkerBridge): ChatModelA
           } else {
             getBridge().onView(ev.view);
             getBridge().onTimeline(ev.timeline);
-            const custom: Custom = { cites: ev.cites, mode: ev.mode };
+            const custom: Custom = { cites: ev.cites, mode: ev.mode, errorCategory: ev.errorCategory ?? null };
             if (ev.proposal) {
               yield {
                 content: [
@@ -165,6 +189,17 @@ function Proposal({ args, result, addResult }: { args: { actionId: string; label
   );
 }
 
+function Degraded() {
+  const custom = useAuiState((s) => s.message.metadata?.custom as Custom | undefined);
+  if (custom?.mode !== "degraded") return null;
+  const reason = custom.errorCategory ? (DEGRADED_REASON[custom.errorCategory] ?? "the live model did not answer") : "the live model did not answer";
+  return (
+    <p className="mt-2 rounded-[6px] bg-warn-soft px-2.5 py-1.5 text-[12.5px] text-[oklch(0.38_0.1_70)]" role="status">
+      Degraded reply: {reason}. {custom.cites?.length ? "This is the authored fallback." : "The text above is what arrived before the interruption."} Ask again to retry the live model.
+    </p>
+  );
+}
+
 function AssistantMessage({ name }: { name: string }) {
   return (
     <MessagePrimitive.Root className="rise-in">
@@ -187,6 +222,7 @@ function AssistantMessage({ name }: { name: string }) {
           }}
         </MessagePrimitive.Parts>
         <Cites />
+        <Degraded />
         <ErrorPrimitive.Root className="mt-2 rounded-[6px] bg-bad-soft px-2.5 py-1.5 text-[13px] text-bad empty:hidden" role="alert">
           <ErrorPrimitive.Message />
         </ErrorPrimitive.Root>

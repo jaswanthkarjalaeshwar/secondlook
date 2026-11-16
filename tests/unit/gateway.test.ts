@@ -27,7 +27,7 @@ async function drain(gen: ReturnType<typeof streamChat>) {
   let out = "";
   let step = await gen.next();
   while (!step.done) {
-    out += step.value.delta;
+    if ("delta" in step.value) out += step.value.delta;
     step = await gen.next();
   }
   return { out, result: step.value };
@@ -217,7 +217,7 @@ describe("DeepSeek adapter", () => {
     let text = "";
     let step = await gen.next();
     while (!step.done) {
-      text += step.value.delta;
+      if ("delta" in step.value) text += step.value.delta;
       step = await gen.next();
     }
     expect(text).toBe("Hi there");

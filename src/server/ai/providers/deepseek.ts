@@ -42,7 +42,7 @@ export function deepseekProvider(): LlmProvider {
       const f = isPeak(at) ? 1 : 0.5;
       return { input: peak.input * f, cachedInput: peak.cachedInput * f, output: peak.output * f };
     },
-    async *stream({ messages, maxOutputTokens, temperature, json, signal }) {
+    async *stream({ messages, maxOutputTokens, temperature, json, tools, signal }) {
       const res = await fetch(`${base}/chat/completions`, {
         method: "POST",
         signal,
@@ -56,6 +56,7 @@ export function deepseekProvider(): LlmProvider {
           temperature,
           thinking: { type: thinking },
           ...(json ? { response_format: { type: "json_object" } } : {}),
+          ...(tools?.length ? { tools: tools.map((t) => ({ type: "function", function: t })) } : {}),
         }),
       });
 
@@ -68,6 +69,12 @@ export function deepseekProvider(): LlmProvider {
       }
 
       const usage: Usage = { inputTokens: null, outputTokens: null, cacheTokens: null };
+      // Tool calls arrive in fragments keyed by index; they are assembled here and emitted whole once the stream ends.
+      const pending = new Map<number, { id: string; name: string; arguments: string }>();
+      const flushTools = function* () {
+        for (const call of pending.values()) if (call.name) yield { toolCall: call };
+        pending.clear();
+      };
       const decoder = new TextDecoder();
       let buffer = "";
       for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
@@ -78,8 +85,14 @@ export function deepseekProvider(): LlmProvider {
           buffer = buffer.slice(nl + 1);
           if (!line.startsWith("data:")) continue;
           const data = line.slice(5).trim();
-          if (data === "[DONE]") return usage;
-          let event: { choices?: { delta?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_cache_hit_tokens?: number } };
+          if (data === "[DONE]") {
+            yield* flushTools();
+            return usage;
+          }
+          let event: {
+            choices?: { delta?: { content?: string; tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[] } }[];
+            usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_cache_hit_tokens?: number };
+          };
           try {
             event = JSON.parse(data);
           } catch {
@@ -90,10 +103,18 @@ export function deepseekProvider(): LlmProvider {
             usage.outputTokens = event.usage.completion_tokens ?? null;
             usage.cacheTokens = event.usage.prompt_cache_hit_tokens ?? null;
           }
+          for (const part of event.choices?.[0]?.delta?.tool_calls ?? []) {
+            const call = pending.get(part.index ?? 0) ?? { id: "", name: "", arguments: "" };
+            call.id ||= part.id ?? "";
+            call.name ||= part.function?.name ?? "";
+            call.arguments += part.function?.arguments ?? "";
+            pending.set(part.index ?? 0, call);
+          }
           const delta = event.choices?.[0]?.delta?.content;
           if (delta) yield { delta };
         }
       }
+      yield* flushTools();
       return usage;
     },
   };

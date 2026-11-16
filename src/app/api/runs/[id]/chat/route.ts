@@ -1,12 +1,11 @@
-import { asc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { coworkerReply } from "@/server/ai/coworker";
 import { AuthError } from "@/server/auth/permissions";
 import { allow } from "@/server/auth/ratelimit";
 import { requireActorApi } from "@/server/auth/session";
-import { getDb, schema } from "@/server/db/client";
-import { newId } from "@/server/ids";
+import { getDb } from "@/server/db/client";
+import { appendSessionTurn, loadSessionMemory } from "@/server/memory/session";
 import { matchTopics, type RunState } from "@/server/sim/engine";
 import { CommandError, dispatch, getOwnRun, loadDefinition, listEvents } from "@/server/sim/service";
 import { buildTimeline } from "@/server/sim/timeline";
@@ -50,9 +49,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (asked.duplicate) return NextResponse.json({ error: "That message was already sent." }, { status: 409 });
     const stateAfter = asked.run.state as RunState;
 
-    const prior = await db.select().from(schema.chatMessages).where(eq(schema.chatMessages.runId, id)).orderBy(asc(schema.chatMessages.createdAt));
-    await db.insert(schema.chatMessages).values({ id: newId("msg"), runId: id, orgId: actor.orgId, role: "user", text, meta: {} });
-    const history = [{ role: "assistant" as const, text: def.coworker.opening }, ...prior.map((m) => ({ role: m.role, text: m.text })), { role: "user" as const, text }];
+    // Session memory is this run only, bounded, and tenant-scoped. It carries no earlier
+    // assessment and no hidden material.
+    const memory = await loadSessionMemory({ orgId: actor.orgId, runId: id, traceId: run.traceId });
+    await appendSessionTurn({ orgId: actor.orgId, runId: id, role: "user", text, meta: {}, traceId: run.traceId });
+    const history = [{ role: "assistant" as const, text: def.coworker.opening }, ...memory.turns.map((m) => ({ role: m.role, text: m.text })), { role: "user" as const, text }];
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -76,13 +77,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             step = await gen.next();
           }
           const reply = step.value;
-          await db.insert(schema.chatMessages).values({
-            id: newId("msg"),
-            runId: id,
+          await appendSessionTurn({
             orgId: actor.orgId,
+            runId: id,
             role: "assistant",
             text: full,
-            meta: { mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal },
+            meta: { mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal, errorCategory: reply.errorCategory ?? null },
+            traceId: run.traceId,
           });
           send({
             type: "final",
@@ -90,15 +91,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             provider: reply.provider,
             cites: reply.cites,
             proposal: reply.proposal,
+            errorCategory: reply.errorCategory ?? null,
             view: toLearnerView(def, stateAfter),
             timeline: buildTimeline(def, await listEvents(db, id, actor.orgId), false),
           });
         } catch {
           if (full)
-            await db
-              .insert(schema.chatMessages)
-              .values({ id: newId("msg"), runId: id, orgId: actor.orgId, role: "assistant", text: full, meta: { mode: "interrupted" } })
-              .catch(() => {});
+            await appendSessionTurn({ orgId: actor.orgId, runId: id, role: "assistant", text: full, meta: { mode: "interrupted" }, traceId: run.traceId }).catch(() => {});
           if (!req.signal.aborted) send({ type: "error", message: "The reply was interrupted. Your question was recorded; ask again to continue." });
         } finally {
           controller.close();
