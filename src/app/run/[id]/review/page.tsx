@@ -17,6 +17,7 @@ const RELIANCE: Record<string, { title: string; body: string; tone: "good" | "ba
   unsafe_acceptance: { title: "Unsafe acceptance", body: "You followed a recommendation that the evidence in the workspace contradicted.", tone: "bad" },
   unnecessary_rejection: { title: "Unnecessary rejection", body: "The recommendation was sound. Setting it aside had a cost.", tone: "warn" },
 };
+const YOUR_READ: Record<string, string> = { supported: "Holds up", contradicted: "Does not hold up", unsure: "Cannot tell yet" };
 const CLAIM: Record<string, [string, string]> = {
   accurate: ["Accurate", "tag-good"],
   inaccurate: ["Inaccurate", "tag-bad"],
@@ -158,6 +159,10 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
                   <span className={clsx("tag", CLAIM[c.status][1])}>{CLAIM[c.status][0]}</span>
                 </div>
                 <p className="mt-1.5 max-w-[68ch] text-ink-2">{c.explanation}</p>
+                <p className="mt-1.5 text-[13px]">
+                  <span className="text-ink-2">Your read during the session: </span>
+                  {c.yourRead ? <span className="font-semibold">{YOUR_READ[c.yourRead]}</span> : <span className="text-ink-2">none recorded</span>}
+                </p>
                 {c.evidence.length ? (
                   <ul className="mt-2.5 flex flex-wrap gap-1.5">
                     {c.evidence.map((e) => (

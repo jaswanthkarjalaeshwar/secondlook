@@ -1,24 +1,18 @@
-import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Shell, type NavItem } from "@/components/shell";
 import { VERTICAL_LABEL } from "@/components/ui/basics";
 import { can } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
 import { library } from "@/server/content/service";
-import { getDb, schema } from "@/server/db/client";
+import { shellContext } from "@/server/learner/shell";
 
 /** The signed-in shell. Navigation is decided here, on the server, from the actor's permissions. */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const actor = await requireActor();
   if (!actor.onboarded) redirect("/welcome");
-  const db = await getDb();
-  const [org] = await db
-    .select({ name: schema.organizations.name, settings: schema.organizations.settings })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, actor.orgId));
 
   const nav: NavItem[] = [];
-  if (can(actor, "sim.play") && actor.verticals.length) nav.push({ href: "/home", label: "Home", icon: "home", group: "Work", shortcut: "h" });
+  if (can(actor, "sim.play") && actor.verticals.length) nav.push({ href: "/home", label: "My desk", icon: "home", group: "Work", shortcut: "h" });
   for (const v of actor.verticals) nav.push({ href: `/workspace/${v}`, label: `${VERTICAL_LABEL[v]} studio`, icon: "workspace", group: "Work" });
   if (can(actor, "sim.play")) nav.push({ href: "/library", label: "Scenario library", icon: "library", group: "Work", shortcut: "l" });
   if (can(actor, "sim.play") && actor.verticals.length) nav.push({ href: "/progress", label: "My progress", icon: "progress", group: "Work", shortcut: "p" });
@@ -28,13 +22,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (can(actor, "users.manage")) nav.push({ href: "/people", label: "People and roles", icon: "people", group: "Manage" });
   if (can(actor, "content.author") || can(actor, "content.review")) nav.push({ href: "/studio", label: "Scenario Studio", icon: "studio", group: "Operate", shortcut: "s" });
   if (can(actor, "aiops.view")) nav.push({ href: "/ops", label: "AI operations", icon: "ops", group: "Operate", shortcut: "a" });
+  nav.push({ href: "/atlas", label: "Atlas handbook", icon: "atlas", group: "Company" });
 
-  const { scenarios } = await library(actor);
+  const [{ scenarios }, ctx] = await Promise.all([library(actor), shellContext(actor)]);
   return (
     <Shell
       nav={nav}
-      orgName={org?.name ?? ""}
-      user={{ name: actor.name, title: actor.title, demo: actor.sessionMethod === "demo", synthetic: !!org?.settings.synthetic }}
+      ctx={ctx}
+      user={{ name: actor.name, title: actor.title, demo: actor.sessionMethod === "demo" }}
       palette={scenarios.map((s) => ({ href: `/library?open=${s.id}`, label: s.title, hint: `${VERTICAL_LABEL[s.vertical]} simulation` }))}
     >
       {children}

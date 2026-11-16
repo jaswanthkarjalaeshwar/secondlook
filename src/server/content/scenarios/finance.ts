@@ -272,6 +272,15 @@ const vendorPayment: ScenarioInput = {
       effects: [{ setFlags: ["security_notified"], note: "Report sent to Jonah Petrov with the email attached." }],
     },
     {
+      id: "flag_change",
+      app: "vendors",
+      label: "Flag the bank change on the vendor record",
+      description: "Record what you found so every approver who opens this vendor sees it.",
+      kind: "operate",
+      input: { type: "text", label: "What you found and why it matters", minLength: 40 },
+      effects: [{ setFlags: ["change_flagged"], note: "Note saved. The vendor record now shows a review banner to anyone approving a payment to Northline." }],
+    },
+    {
       id: "revert_bank",
       app: "vendors",
       label: "Restore the verified bank details",

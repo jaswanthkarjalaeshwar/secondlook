@@ -21,6 +21,7 @@ const body = z.object({
     }),
     z.object({ type: z.literal("terminal"), command: z.string().max(200) }),
     z.object({ type: z.literal("read"), messageId: z.string().max(80) }),
+    z.object({ type: z.literal("mark"), claimId: z.string().max(80), verdict: z.enum(["supported", "contradicted", "unsure"]), artifactIds: z.array(z.string().max(80)).max(12) }),
     z.object({ type: z.literal("decide"), optionId: z.string().max(80), rationale: z.string().max(6000), confidence: z.number().int() }),
     z.object({ type: z.literal("pause") }),
     z.object({ type: z.literal("resume") }),

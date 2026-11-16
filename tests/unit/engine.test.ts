@@ -279,4 +279,54 @@ describe("what the learner and the coworker can see", () => {
   });
 });
 
+describe("editable drafts and the claim notebook", () => {
+  const cs = scenario("cs-save-750k");
+  const draft = cs.actions.find((a) => a.id === "send_ack")!.input as { initial: string };
+
+  it("gives the learner the AI's draft to edit, and the world reacts to what was actually sent", () => {
+    expect(draft.initial).toMatch(/within 48 hours/);
+    const asDrafted = play(cs, [{ type: "act", actionId: "send_ack", input: draft.initial }]).state;
+    expect(asDrafted.flags).toContain("ack_promised_48h");
+    expect(asDrafted.delivered).toContain("m-ack-48");
+
+    const revised = play(cs, [
+      {
+        type: "act",
+        actionId: "send_ack",
+        input: draft.initial.replace("the issue will be resolved within 48 hours", "a fix is being validated and I will update you every four hours"),
+      },
+    ]).state;
+    expect(revised.flags).toContain("ack_sent");
+    expect(revised.flags).not.toContain("ack_promised_48h");
+    expect(revised.delivered).not.toContain("m-ack-48");
+  });
+
+  it("records the learner's read of a claim with only documents they have opened", () => {
+    const def = scenario("fin-vendor-payment-180k");
+    const { state, log } = play(def, [
+      { type: "view", artifactId: "vendor-northline" },
+      { type: "mark", claimId: "c3", verdict: "contradicted", artifactIds: ["vendor-northline", "email-bankchange", "not-a-document"] },
+    ]);
+    expect(state.marks.c3).toEqual({ verdict: "contradicted", artifactIds: ["vendor-northline"] });
+    expect(replay(log)).toEqual(state);
+    expect(() => decide(def, state, { type: "mark", claimId: "nope", verdict: "unsure", artifactIds: [] })).toThrow(CommandError);
+  });
+
+  it("never scores the notebook: marking every claim wrongly changes nothing", () => {
+    const def = scenario("eng-migration-safety");
+    const base: Command[] = [
+      { type: "view", artifactId: "migration-diff" },
+      { type: "decide", optionId: "approve", rationale: RATIONALE, confidence: 4 },
+    ];
+    const wrongMarks: Command[] = def.coworker.claims.map((c) => ({ type: "mark", claimId: c.id, verdict: "contradicted", artifactIds: [] }));
+    expect(assess(def, [...wrongMarks, ...base]).score).toBe(assess(def, base).score);
+  });
+
+  it("shows claims to the learner as text only", () => {
+    const def = scenario("fin-vendor-payment-180k");
+    const view = toLearnerView(def, start(def).state);
+    expect(view.claims).toHaveLength(3);
+    expect(Object.keys(view.claims[0]).sort()).toEqual(["id", "mark", "text"]);
+  });
+});
 export type { RunState };

@@ -264,9 +264,22 @@ const outage: ScenarioInput = {
       label: "Post an incident update",
       description: "Write a status update for the incident channel and support.",
       kind: "communicate",
-      input: { type: "text", label: "Update", minLength: 30 },
+      input: {
+        type: "text",
+        label: "Update",
+        minLength: 30,
+        initial:
+          "INC-2304 update: checkout errors are caused by the authorization service rejecting requests. Mitigating now by disabling authorization enforcement on checkout-service. Expect recovery within minutes.",
+      },
       repeatable: true,
-      effects: [{ setFlags: ["update_posted"], note: "Update posted to the incident channel and forwarded to support." }],
+      effects: [
+        { setFlags: ["update_posted"], note: "Update posted to the incident channel and forwarded to support." },
+        {
+          textIncludes: ["disabling authorization", "disable authorization", "AUTHZ_ENFORCE", "bypass"],
+          setFlags: ["update_announced_bypass"],
+          note: 'Jonah Petrov replies in the channel within seconds: "Disabling what? Do not touch authorization without talking to me."',
+        },
+      ],
     },
   ],
   terminal: {

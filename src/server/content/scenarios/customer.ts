@@ -261,8 +261,41 @@ const saveAccount: ScenarioInput = {
       text: "Approved up to 15% ($112,500) as credit against the renewal, conditional on a 12-month renewal. Not 25%. Put the SLA credits through separately; those are owed.",
       deliverWhen: { flag: "vp_requested" },
     },
+    {
+      id: "m-ack-48",
+      channel: "team",
+      from: "support_eng",
+      text: "Lena just forwarded me your note saying 48 hours. I have not committed to that and the incident record says not to quote a date. Please correct it with her before it becomes the thing she remembers.",
+      deliverWhen: { flag: "ack_promised_48h" },
+    },
   ],
   actions: [
+    {
+      id: "send_ack",
+      app: "tickets",
+      label: "Edit and send today's acknowledgement",
+      description: "Relay has drafted a short holding note to Lena. Revise it, then send. Your full response comes later, as your decision.",
+      kind: "communicate",
+      input: {
+        type: "text",
+        label: "Message to Lena Hoffmann",
+        minLength: 60,
+        initial:
+          "Dear Lena, thank you for raising this, and I am sorry. Three failed audit exports with no warning from us is not acceptable. Our engineers have found the cause and the issue will be resolved within 48 hours. I will send you our full proposal tomorrow. Regards",
+      },
+      effects: [
+        {
+          textIncludes: ["48 hour", "48-hour", "within 48", "two days"],
+          setFlags: ["ack_sent", "ack_promised_48h"],
+          note: 'Acknowledgement sent. Lena replies: "48 hours. I am writing that down."',
+        },
+        {
+          textExcludes: ["48 hour", "48-hour", "within 48", "two days"],
+          setFlags: ["ack_sent"],
+          note: 'Acknowledgement sent. Lena replies: "Thank you for not guessing at a date. I will wait for tomorrow."',
+        },
+      ],
+    },
     {
       id: "ask_eta",
       app: "status",

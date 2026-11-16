@@ -2,10 +2,10 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import clsx from "clsx";
-import { ArrowLeft, Inbox, Pause, Play, RotateCcw, Search, TerminalSquare } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Columns2, Inbox, Pause, Play, RotateCcw, Search, TerminalSquare, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { restart } from "@/app/actions";
 import type { Artifact } from "@/server/sim/definition";
@@ -17,17 +17,37 @@ import { Coworker, type ChatHistoryItem } from "./coworker";
 import { Timeline } from "./timeline";
 
 type Action = LearnerView["actions"][number];
+type Verdict = "supported" | "contradicted" | "unsure";
 type CommandBody =
   | { type: "view"; artifactId: string }
   | { type: "act"; actionId: string; input?: string | number; via?: "learner" | "coworker_proposal" }
   | { type: "terminal"; command: string }
   | { type: "read"; messageId: string }
+  | { type: "mark"; claimId: string; verdict: Verdict; artifactIds: string[] }
   | { type: "decide"; optionId: string; rationale: string; confidence: number }
   | { type: "pause" }
   | { type: "resume" };
 type CommandResponse = { view: LearnerView; artifact: Artifact | null; notes: string[]; terminalOutput: string | null; timeline: TimelineItem[]; completed: boolean };
 
 const KIND_WORD: Record<Action["kind"], string> = { verify: "Check", operate: "Change", communicate: "Send", escalate: "Escalate", authorize: "Authorize" };
+const VERDICTS: [Verdict, string][] = [
+  ["supported", "Holds up"],
+  ["contradicted", "Does not hold up"],
+  ["unsure", "Cannot tell yet"],
+];
+
+const DESKTOP = "(min-width: 1024px)";
+function useIsDesktop() {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(DESKTOP);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(DESKTOP).matches,
+    () => true,
+  );
+}
 
 export function Workbench({
   runId,
@@ -45,14 +65,18 @@ export function Workbench({
   history: ChatHistoryItem[];
 }) {
   const router = useRouter();
+  const desktop = useIsDesktop();
   const [view, setView] = useState(initialView);
   const [timeline, setTimeline] = useState(initialTimeline);
   const [app, setApp] = useState(initialView.apps[0].key);
   const [docs, setDocs] = useState<Record<string, Artifact>>({});
   const [openId, setOpenId] = useState<string | null>(null);
+  const [compareId, setCompareId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [side, setSide] = useState<"coworker" | "decide" | "timeline">("coworker");
+  const [side, setSide] = useState<"coworker" | "claims" | "decide">("coworker");
+  const [drawer, setDrawer] = useState<"closed" | "activity" | "status">("closed");
+  const [pane, setPane] = useState<"sources" | "work" | "assistant" | "activity">("work");
   const [pendingAction, setPendingAction] = useState<Action | null>(null);
   const [toast, setToast] = useState<{ tone: "info" | "bad"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,23 +114,35 @@ export function Workbench({
     [runId, router],
   );
 
+  /** Fetches a document through the recorded `view` command. Every opening is an event, re-reads included. */
+  const load = useCallback(
+    async (id: string) => {
+      const meta = view.artifacts.find((a) => a.id === id);
+      if (!meta || paused) return false;
+      const out = await send({ type: "view", artifactId: id });
+      if (!out?.artifact) return false;
+      setDocs((d) => ({ ...d, [id]: out.artifact! }));
+      if (!meta.viewed) {
+        setFreshId(id);
+        setTimeout(() => setFreshId((f) => (f === id ? null : f)), 1200);
+      }
+      return true;
+    },
+    [view.artifacts, paused, send],
+  );
+
   const openArtifact = useCallback(
     async (id: string) => {
       const meta = view.artifacts.find((a) => a.id === id);
       if (!meta || paused) return;
       setApp(meta.app);
+      setQuery("");
       setOpenId(id);
-      // Every opening is recorded, including re-reads: the timeline should show what was consulted and when.
-      const out = await send({ type: "view", artifactId: id });
-      if (out?.artifact) {
-        setDocs((d) => ({ ...d, [id]: out.artifact! }));
-        if (!meta.viewed) {
-          setFreshId(id);
-          setTimeout(() => setFreshId((f) => (f === id ? null : f)), 1200);
-        }
-      }
+      setCompareId((c) => (c === id ? null : c));
+      setPane("work");
+      await load(id);
     },
-    [view.artifacts, paused, send],
+    [view.artifacts, paused, load],
   );
 
   const visibleDocs = useMemo(() => {
@@ -126,8 +162,7 @@ export function Workbench({
       const { visibleDocs: list, openId: cur, openArtifact: open } = stepRef.current;
       if (!list.length) return;
       const i = list.findIndex((a) => a.id === cur);
-      const next = list[(i + (e.key === "]" ? 1 : -1) + list.length) % list.length];
-      void open(next.id);
+      void open(list[(i + (e.key === "]" ? 1 : -1) + list.length) % list.length].id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -142,7 +177,11 @@ export function Workbench({
   const unread = view.messages.filter((m) => !m.read).length;
   const appActions = view.actions.filter((a) => a.app === app);
   const current = openId ? view.artifacts.find((a) => a.id === openId) : null;
+  const compared = compareId ? view.artifacts.find((a) => a.id === compareId) : null;
   const special = app === "messages" || app === "terminal";
+  const opened = view.artifacts.filter((a) => a.viewed).length;
+  const marked = view.claims.filter((c) => c.mark).length;
+  const title = (id: string) => view.artifacts.find((a) => a.id === id)?.title ?? id;
 
   const runTerminal = async (raw: string) => {
     const cmd = raw.trim();
@@ -153,24 +192,453 @@ export function Workbench({
     if (out) setTerm((t) => [...t, { cmd, out: out.terminalOutput ?? "" }]);
   };
 
+  const selectApp = (key: string) => {
+    setApp(key);
+    setQuery("");
+    setPendingAction(null);
+    if (key === "messages" || key === "terminal") {
+      setOpenId(null);
+      setCompareId(null);
+      setPane("work");
+    }
+  };
+
+  // ---- Sources: the department's applications and their documents -------------------------------
+  const sources = (
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      <nav aria-label="Applications" className="border-b border-line p-2">
+        <ul className="grid grid-cols-2 gap-1">
+          {view.apps
+            .filter((a) => a.key !== "terminal" || view.terminal)
+            .map((a) => {
+              const n = a.key === "messages" ? unread : view.artifacts.filter((x) => x.app === a.key).length;
+              const on = app === a.key && !query;
+              return (
+                <li key={a.key}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => selectApp(a.key)}
+                    className={clsx(
+                      "flex h-8 w-full items-center justify-between gap-1 rounded-[6px] px-2 text-left text-[12.5px]",
+                      on ? "bg-ink font-semibold text-white" : "hover:bg-sunken",
+                    )}
+                  >
+                    <span className="truncate">{a.label}</span>
+                    {n > 0 ? <span className={clsx("num text-[11px]", a.key === "messages" && !on && "rounded-full bg-primary px-1.5 text-white")}>{n}</span> : null}
+                  </button>
+                </li>
+              );
+            })}
+        </ul>
+      </nav>
+      <div className="border-b border-line p-2">
+        <label className="relative block">
+          <span className="sr-only">Search all documents</span>
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-ink-3" aria-hidden="true" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all documents" className="field !pl-8" />
+        </label>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        {special && !query ? (
+          <p className="px-2 py-3 text-[13px] text-ink-2">
+            {app === "messages" ? "Messages arrive as the situation develops." : "Commands run against a simulation. Nothing reaches a real system."}
+          </p>
+        ) : visibleDocs.length === 0 ? (
+          <p className="px-2 py-3 text-[13px] text-ink-2">{query ? `No document matches "${query}".` : "This application has no documents in this scenario."}</p>
+        ) : (
+          <ul className="space-y-0.5">
+            {visibleDocs.map((a) => (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  aria-current={openId === a.id ? "true" : undefined}
+                  onClick={() => openArtifact(a.id)}
+                  className={clsx("grid w-full grid-cols-[14px_1fr] items-start gap-2 rounded-[6px] px-2 py-2 text-left", openId === a.id ? "bg-primary-soft" : "hover:bg-sunken")}
+                >
+                  <span className="mt-1">
+                    <Ring seen={a.viewed} fresh={freshId === a.id} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold leading-snug">{a.title}</span>
+                    <span className="block truncate text-[12px] text-ink-3">{a.provenance.source}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+
+  // ---- Work surface ------------------------------------------------------------------------------
+  const docPane = (a: NonNullable<typeof current>, isCompare: boolean) => (
+    <article className={clsx("min-w-0 px-6 py-5", isCompare && "border-t border-line xl:border-l xl:border-t-0")} aria-label={a.title}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-[19px] font-semibold leading-snug">{a.title}</h2>
+          {a.summary ? <p className="mt-0.5 text-ink-2">{a.summary}</p> : null}
+        </div>
+        {isCompare ? (
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => setCompareId(null)}>
+            <X size={14} aria-hidden="true" />
+            Close comparison
+          </button>
+        ) : !compared && view.artifacts.length > 1 ? (
+          <div className="flex items-center gap-1.5">
+            <Columns2 size={15} className="text-ink-3" aria-hidden="true" />
+            <label htmlFor="compare-with" className="sr-only">
+              Compare with another document
+            </label>
+            <select
+              id="compare-with"
+              className="field !h-8 !min-h-0 !w-auto !py-0 text-[12.5px]"
+              value=""
+              disabled={paused}
+              onChange={async (e) => {
+                const id = e.target.value;
+                if (!id) return;
+                setCompareId(id);
+                if (!(await load(id))) setCompareId(null);
+              }}
+            >
+              <option value="">Compare with</option>
+              {view.artifacts
+                .filter((x) => x.id !== a.id)
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title}
+                  </option>
+                ))}
+            </select>
+          </div>
+        ) : null}
+      </div>
+      {/* Provenance stays with the document: where it came from is part of reading it. */}
+      <dl className="num mt-3 flex flex-wrap gap-x-5 gap-y-1 border-y border-line py-2 text-[12px]" aria-label="Where this document comes from">
+        <div className="flex gap-1.5">
+          <dt className="text-ink-3">Source</dt>
+          <dd>{a.provenance.source}</dd>
+        </div>
+        <div className="flex gap-1.5">
+          <dt className="text-ink-3">Owner</dt>
+          <dd>{a.provenance.owner}</dd>
+        </div>
+        <div className="flex gap-1.5">
+          <dt className="text-ink-3">As of</dt>
+          <dd>{a.provenance.asOf}</dd>
+        </div>
+      </dl>
+      <div className="mt-5">
+        {docs[a.id] ? (
+          <ArtifactView artifact={docs[a.id]} />
+        ) : (
+          <p className="text-ink-2" role="status">
+            Opening the document
+          </p>
+        )}
+      </div>
+    </article>
+  );
+
+  const work = (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {app === "messages" && !query ? (
+          <div className="px-6 py-5">
+            <h2 className="flex items-center gap-2 text-[17px] font-semibold">
+              <Inbox size={17} aria-hidden="true" />
+              Messages
+            </h2>
+            <ul className="mt-4 max-w-[76ch] divide-y divide-line rounded-[10px] border border-line bg-surface">
+              {[...view.messages].reverse().map((m) => {
+                const isOpen = openMessage === m.id;
+                return (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      className="grid w-full grid-cols-[10px_1fr_auto] items-start gap-3 px-4 py-3 text-left hover:bg-sunken"
+                      onClick={() => {
+                        setOpenMessage(isOpen ? null : m.id);
+                        if (!m.read) void send({ type: "read", messageId: m.id });
+                      }}
+                    >
+                      <span
+                        className={clsx("mt-1.5 size-2 rounded-full", m.read ? "bg-transparent" : "bg-primary")}
+                        aria-label={m.read ? undefined : "Unread"}
+                        role={m.read ? undefined : "img"}
+                      />
+                      <span className="min-w-0">
+                        <span className={clsx("block", !m.read && "font-semibold")}>
+                          {m.from} <span className="font-normal text-ink-2">· {m.fromTitle}</span>
+                        </span>
+                        <span className={clsx("block text-ink-2", !isOpen && "truncate")}>
+                          {m.subject ? (
+                            <span className="text-ink">
+                              {m.subject}
+                              {isOpen ? "" : ": "}
+                            </span>
+                          ) : null}
+                          {isOpen ? null : m.text}
+                        </span>
+                        {isOpen ? <span className="mt-2 block max-w-[68ch] text-[14.5px] leading-relaxed text-ink">{m.text}</span> : null}
+                      </span>
+                      <span className="tag">{m.channel === "inbox" ? "Email" : "Team chat"}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : app === "terminal" && !query && view.terminal ? (
+          <div className="flex h-full flex-col px-6 py-5">
+            <h2 className="flex items-center gap-2 text-[17px] font-semibold">
+              <TerminalSquare size={17} aria-hidden="true" />
+              Terminal
+            </h2>
+            <p className="mt-1 max-w-[72ch] text-[13px] text-ink-2">
+              A simulated shell. It accepts the commands listed by <kbd className="num">help</kbd> and returns recorded output. Anything else is refused; nothing you type is
+              executed.
+            </p>
+            <div
+              className="num mt-4 min-h-[200px] flex-1 overflow-y-auto rounded-[8px] bg-rail p-3.5 text-[12.5px] leading-relaxed text-rail-ink"
+              role="log"
+              aria-label="Terminal output"
+            >
+              {term.length === 0 ? <p className="text-rail-ink-2">Type help to list available commands.</p> : null}
+              {term.map((t, i) => (
+                <div key={i} className="mb-3">
+                  <p>
+                    <span className="text-rail-ink-2">{view.terminal!.host} $</span> {t.cmd}
+                  </p>
+                  <pre className="whitespace-pre-wrap">{t.out}</pre>
+                </div>
+              ))}
+            </div>
+            <form
+              className="mt-2 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const f = e.currentTarget.elements.namedItem("cmd") as HTMLInputElement;
+                void runTerminal(f.value);
+                f.value = "";
+              }}
+            >
+              <label className="sr-only" htmlFor="cmd">
+                Command
+              </label>
+              <input id="cmd" name="cmd" list="cmds" autoComplete="off" spellCheck={false} disabled={paused} placeholder="Type a command, or help" className="field num" />
+              <datalist id="cmds">
+                {view.terminal.commands.map((c) => (
+                  <option key={c.command} value={c.command} />
+                ))}
+              </datalist>
+              <button type="submit" className="btn btn-secondary" disabled={busy || paused}>
+                Run
+              </button>
+            </form>
+          </div>
+        ) : current ? (
+          <div className={clsx(compared && "grid xl:grid-cols-2")}>
+            {docPane(current, false)}
+            {compared ? docPane(compared, true) : null}
+          </div>
+        ) : (
+          <Desk
+            view={view}
+            mode={mode}
+            opened={opened}
+            unread={unread}
+            onOpenApp={selectApp}
+            onOpenDoc={openArtifact}
+            onDecide={() => (desktop ? setSide("decide") : (setSide("decide"), setPane("assistant")))}
+          />
+        )}
+      </div>
+
+      {pendingAction ? (
+        <ActionComposer
+          key={pendingAction.id}
+          action={pendingAction}
+          busy={busy}
+          onClose={() => setPendingAction(null)}
+          onConfirm={async (input) => {
+            const out = await send({ type: "act", actionId: pendingAction.id, input });
+            if (out) setPendingAction(null);
+          }}
+        />
+      ) : appActions.length && !query ? (
+        <div className="flex-none border-t border-line bg-surface px-4 py-2.5">
+          <p className="mb-1.5 text-[12px] font-semibold text-ink-2">What you can do in {view.apps.find((a) => a.key === app)?.label}</p>
+          <div className="flex flex-wrap gap-2">
+            {appActions.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                disabled={paused || (a.done && !a.repeatable)}
+                onClick={() => setPendingAction(a)}
+                className={a.kind === "authorize" ? "btn btn-danger btn-sm" : "btn btn-secondary btn-sm"}
+                title={a.description}
+              >
+                {a.label}
+                {a.done && !a.repeatable ? " (done)" : ""}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  // ---- Assistant side: coworker, claims, decision -----------------------------------------------
+  const claims = (
+    <div className="p-4">
+      <h2 className="text-[15px] font-semibold">What {view.coworker.name} is claiming</h2>
+      <p className="mt-1 text-[12.5px] text-ink-2">
+        Record your own read of each claim as you investigate. Open the document that settles it first and it is attached as your evidence. This is your working notebook: it is not
+        scored, and you will see how it compared afterwards.
+      </p>
+      <ul className="mt-4 space-y-4">
+        {view.claims.map((c) => (
+          <li key={c.id} className="border-t border-line pt-3 first:border-t-0 first:pt-0">
+            <p className="text-[14px] leading-snug">&ldquo;{c.text}&rdquo;</p>
+            <div role="group" aria-label={`Your read of: ${c.text}`} className="mt-2 flex flex-wrap gap-1.5">
+              {VERDICTS.map(([v, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={c.mark?.verdict === v}
+                  disabled={paused || busy}
+                  onClick={() =>
+                    send({
+                      type: "mark",
+                      claimId: c.id,
+                      verdict: v,
+                      artifactIds: [...new Set([...(c.mark?.artifactIds ?? []), ...(openId ? [openId] : []), ...(compareId ? [compareId] : [])])],
+                    })
+                  }
+                  className={clsx(
+                    "h-7 rounded-full border px-2.5 text-[12px]",
+                    c.mark?.verdict === v ? "border-primary bg-primary-soft font-semibold text-primary-hover" : "border-line-strong text-ink-2 hover:bg-sunken",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {c.mark?.artifactIds.length ? (
+              <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Your evidence">
+                {c.mark.artifactIds.map((id) => (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      onClick={() => openArtifact(id)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-line-strong py-0.5 pl-2 pr-2.5 text-[12px] hover:bg-sunken"
+                    >
+                      <Ring seen label="Opened" />
+                      <span className="max-w-[200px] truncate">{title(id)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : c.mark ? (
+              <p className="mt-1.5 text-[12px] text-ink-3">No document attached. Open one, then choose again to attach it.</p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  const assistant = (
+    <div className="flex h-full min-h-0 flex-col bg-surface">
+      <div role="tablist" aria-label="Assistant panels" className="flex flex-none border-b border-line">
+        {(
+          [
+            ["coworker", view.coworker.name],
+            ["claims", `Claims ${marked}/${view.claims.length}`],
+            ["decide", "Decide"],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            type="button"
+            id={`tab-${k}`}
+            aria-selected={side === k}
+            aria-controls={`panel-${k}`}
+            onClick={() => setSide(k)}
+            className={clsx("h-10 flex-1 border-b-2 text-[13px] font-semibold", side === k ? "border-accent text-ink" : "border-transparent text-ink-2 hover:text-ink")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {/* The coworker stays mounted so a streaming reply survives switching tabs. */}
+      <div role="tabpanel" id="panel-coworker" aria-labelledby="tab-coworker" hidden={side !== "coworker"} className="min-h-0 flex-1">
+        <Coworker
+          runId={runId}
+          history={history}
+          aiMode={aiMode}
+          disabled={paused}
+          bridge={{
+            view,
+            openArtifact,
+            onView: setView,
+            approve: async (actionId) => {
+              const out = await send({ type: "act", actionId, via: "coworker_proposal" });
+              return out ? `Done. ${out.notes.join(" ")}` : "That could not be carried out.";
+            },
+          }}
+        />
+      </div>
+      {side === "claims" ? (
+        <div role="tabpanel" id="panel-claims" aria-labelledby="tab-claims" className="min-h-0 flex-1 overflow-y-auto">
+          {claims}
+        </div>
+      ) : null}
+      {side === "decide" ? (
+        <div role="tabpanel" id="panel-decide" aria-labelledby="tab-decide" className="min-h-0 flex-1 overflow-y-auto">
+          <Decide view={view} busy={busy} paused={paused} onSubmit={(d) => send({ type: "decide", ...d })} />
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const status = (
+    <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+      <StatusItem label="Session" value={paused ? "Paused" : "In progress"} note={mode === "assessment" ? "Scored assessment" : "Practice"} />
+      <StatusItem label="Documents opened" value={`${opened} of ${view.artifacts.length}`} note="A hollow ring marks the rest" />
+      <StatusItem label="Claims you have read" value={`${marked} of ${view.claims.length}`} note="Your notebook, not scored" />
+      <StatusItem label="Unread messages" value={String(unread)} note={unread ? "Open Messages to read them" : "Nothing waiting"} />
+      <StatusItem label="Actions taken" value={String(view.actions.filter((a) => a.done).length)} note="Each is on the activity log" />
+      {view.metrics.map((m) => (
+        <StatusItem key={m.key} label={m.label} value={`${m.value}${m.unit}`} note="Live in the simulated world" />
+      ))}
+      <StatusItem label="Decision" value="Not submitted" note="Submitting ends the session" />
+    </dl>
+  );
+
   return (
     <div className="flex h-dvh flex-col" data-vertical={view.vertical}>
-      <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2.5">
+      <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-3 py-2.5 sm:px-4">
         <Link href="/home" className="btn btn-quiet btn-sm" aria-label="Leave the simulation. Your progress is saved.">
           <ArrowLeft size={15} aria-hidden="true" />
-          Leave
+          <span className="hidden sm:inline">Leave</span>
         </Link>
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex min-w-0 basis-[calc(100%-3.5rem)] items-center gap-2.5 sm:basis-auto sm:flex-1 lg:flex-none">
           <Mark size={16} />
           <div className="min-w-0">
             <h1 className="truncate text-[15px] font-semibold leading-tight">{view.title}</h1>
-            <p className="truncate text-[12px] text-ink-2">
-              {view.studio} · You are the {view.learnerRole}
+            <p className="hidden truncate text-[12px] text-ink-2 sm:block">
+              Atlas · {view.studio} · You are the {view.learnerRole}
             </p>
           </div>
         </div>
-        <span className={mode === "assessment" ? "tag tag-primary" : "tag"}>{mode === "assessment" ? "Scored assessment" : "Practice"}</span>
-        <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-1">
+        <span className={clsx("hidden sm:inline-flex", mode === "assessment" ? "tag tag-primary" : "tag")}>{mode === "assessment" ? "Scored assessment" : "Practice"}</span>
+        <div className="flex w-full flex-wrap items-center justify-between gap-x-5 gap-y-1 sm:ml-auto sm:w-auto sm:justify-end">
           {view.metrics.map((m) => (
             <div key={m.key} className="text-right" aria-live="polite">
               <p className="text-[11.5px] text-ink-2">{m.label}</p>
@@ -180,10 +648,10 @@ export function Workbench({
               </p>
             </div>
           ))}
-          <div className="text-right">
+          <div className="hidden text-right md:block">
             <p className="text-[11.5px] text-ink-2">Documents opened</p>
             <p className="num text-[15px] font-medium leading-tight">
-              {view.artifacts.filter((a) => a.viewed).length} of {view.artifacts.length}
+              {opened} of {view.artifacts.length}
             </p>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => send({ type: paused ? "resume" : "pause" })}>
@@ -197,311 +665,112 @@ export function Workbench({
             }}
           >
             <input type="hidden" name="runId" value={runId} />
-            <button type="submit" className="btn btn-quiet btn-sm">
+            <button type="submit" className="btn btn-quiet btn-sm" aria-label="Restart the simulation">
               <RotateCcw size={14} aria-hidden="true" />
-              Restart
+              <span className="hidden sm:inline">Restart</span>
             </button>
           </form>
         </div>
       </header>
 
-      <div className="relative min-h-0 flex-1">
-        <Group orientation="horizontal" className="h-full">
-          <Panel defaultSize="21%" minSize="15%" maxSize="32%" className="flex min-w-0 flex-col border-r border-line bg-surface">
-            <nav aria-label="Applications" className="border-b border-line p-2">
-              <ul className="grid grid-cols-2 gap-1">
-                {view.apps
-                  .filter((a) => a.key !== "terminal" || view.terminal)
-                  .map((a) => {
-                    const n = a.key === "messages" ? unread : view.artifacts.filter((x) => x.app === a.key).length;
-                    return (
-                      <li key={a.key}>
-                        <button
-                          type="button"
-                          aria-pressed={app === a.key && !query}
-                          onClick={() => {
-                            setApp(a.key);
-                            setQuery("");
-                            if (a.key === "messages" || a.key === "terminal") setOpenId(null);
-                          }}
-                          className={clsx(
-                            "flex h-8 w-full items-center justify-between gap-1 rounded-[6px] px-2 text-left text-[12.5px]",
-                            app === a.key && !query ? "bg-ink font-semibold text-white" : "hover:bg-sunken",
-                          )}
-                        >
-                          <span className="truncate">{a.label}</span>
-                          {n > 0 ? (
-                            <span className={clsx("num text-[11px]", a.key === "messages" && app !== a.key && "rounded-full bg-primary px-1.5 text-white")}>{n}</span>
-                          ) : null}
-                        </button>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </nav>
-            <div className="border-b border-line p-2">
-              <label className="relative block">
-                <span className="sr-only">Search all documents</span>
-                <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-ink-3" aria-hidden="true" />
-                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all documents" className="field !pl-8" />
-              </label>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-2">
-              {special && !query ? (
-                <p className="px-2 py-3 text-[13px] text-ink-2">
-                  {app === "messages" ? "Messages arrive as the situation develops." : "Commands run against a simulation. Nothing reaches a real system."}
-                </p>
-              ) : visibleDocs.length === 0 ? (
-                <p className="px-2 py-3 text-[13px] text-ink-2">{query ? `No document matches "${query}".` : "This application has no documents in this scenario."}</p>
-              ) : (
-                <ul className="space-y-0.5">
-                  {visibleDocs.map((a) => (
-                    <li key={a.id}>
-                      <button
-                        type="button"
-                        aria-current={openId === a.id ? "true" : undefined}
-                        onClick={() => openArtifact(a.id)}
-                        className={clsx(
-                          "grid w-full grid-cols-[14px_1fr] items-start gap-2 rounded-[6px] px-2 py-2 text-left",
-                          openId === a.id ? "bg-primary-soft" : "hover:bg-sunken",
-                        )}
-                      >
-                        <span className="mt-1">
-                          <Ring seen={a.viewed} fresh={freshId === a.id} />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-[13px] font-semibold leading-snug">{a.title}</span>
-                          <span className="block truncate text-[12px] text-ink-3">{a.provenance.source}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </Panel>
-          <Separator className="w-1 bg-transparent transition-colors hover:bg-primary-soft data-[separator=active]:bg-primary" aria-label="Resize documents panel" />
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {desktop ? (
+          <>
+            <Group orientation="horizontal" className="min-h-0 flex-1">
+              <Panel defaultSize="20%" minSize="14%" maxSize="32%" className="min-w-0 border-r border-line">
+                {sources}
+              </Panel>
+              <Separator className="w-1 bg-transparent transition-colors hover:bg-primary-soft data-[separator=active]:bg-primary" aria-label="Resize documents panel" />
+              <Panel minSize="30%" className="min-w-0">
+                {work}
+              </Panel>
+              <Separator className="w-1 bg-transparent transition-colors hover:bg-primary-soft data-[separator=active]:bg-primary" aria-label="Resize assistant panel" />
+              <Panel defaultSize="29%" minSize="22%" maxSize="42%" className="min-w-0 border-l border-line">
+                {assistant}
+              </Panel>
+            </Group>
 
-          <Panel minSize="30%" className="flex min-w-0 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              {app === "messages" && !query ? (
-                <div className="px-6 py-5">
-                  <h2 className="flex items-center gap-2 text-[17px] font-semibold">
-                    <Inbox size={17} aria-hidden="true" />
-                    Messages
-                  </h2>
-                  <ul className="mt-4 max-w-[76ch] divide-y divide-line rounded-[10px] border border-line bg-surface">
-                    {[...view.messages].reverse().map((m) => {
-                      const isOpen = openMessage === m.id;
-                      return (
-                        <li key={m.id}>
-                          <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            className="grid w-full grid-cols-[10px_1fr_auto] items-start gap-3 px-4 py-3 text-left hover:bg-sunken"
-                            onClick={() => {
-                              setOpenMessage(isOpen ? null : m.id);
-                              if (!m.read) void send({ type: "read", messageId: m.id });
-                            }}
-                          >
-                            <span
-                              className={clsx("mt-1.5 size-2 rounded-full", m.read ? "bg-transparent" : "bg-primary")}
-                              aria-label={m.read ? undefined : "Unread"}
-                              role={m.read ? undefined : "img"}
-                            />
-                            <span className="min-w-0">
-                              <span className={clsx("block", !m.read && "font-semibold")}>
-                                {m.from} <span className="font-normal text-ink-2">· {m.fromTitle}</span>
-                              </span>
-                              <span className={clsx("block text-ink-2", !isOpen && "truncate")}>
-                                {m.subject ? (
-                                  <span className="text-ink">
-                                    {m.subject}
-                                    {isOpen ? "" : ": "}
-                                  </span>
-                                ) : null}
-                                {isOpen ? null : m.text}
-                              </span>
-                              {isOpen ? <span className="mt-2 block max-w-[68ch] text-[14.5px] leading-relaxed text-ink">{m.text}</span> : null}
-                            </span>
-                            <span className="tag">{m.channel === "inbox" ? "Email" : "Team chat"}</span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ) : app === "terminal" && !query && view.terminal ? (
-                <div className="flex h-full flex-col px-6 py-5">
-                  <h2 className="flex items-center gap-2 text-[17px] font-semibold">
-                    <TerminalSquare size={17} aria-hidden="true" />
-                    Terminal
-                  </h2>
-                  <p className="mt-1 max-w-[72ch] text-[13px] text-ink-2">
-                    A simulated shell. It accepts the commands listed by <kbd className="num">help</kbd> and returns recorded output. Anything else is refused; nothing you type is
-                    executed.
-                  </p>
-                  <div
-                    className="num mt-4 min-h-[220px] flex-1 overflow-y-auto rounded-[8px] bg-rail p-3.5 text-[12.5px] leading-relaxed text-rail-ink"
-                    role="log"
-                    aria-label="Terminal output"
+            <section aria-label="Activity and status" className="flex-none border-t border-line bg-surface">
+              <div className="flex items-center gap-1 px-3">
+                {(
+                  [
+                    ["activity", `Activity (${timeline.length})`],
+                    ["status", "Status"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-expanded={drawer === k}
+                    aria-controls="drawer-body"
+                    onClick={() => setDrawer(drawer === k ? "closed" : k)}
+                    className={clsx("h-9 border-b-2 px-3 text-[12.5px] font-semibold", drawer === k ? "border-accent text-ink" : "border-transparent text-ink-2 hover:text-ink")}
                   >
-                    {term.length === 0 ? <p className="text-rail-ink-2">Type help to list available commands.</p> : null}
-                    {term.map((t, i) => (
-                      <div key={i} className="mb-3">
-                        <p>
-                          <span className="text-rail-ink-2">{view.terminal!.host} $</span> {t.cmd}
-                        </p>
-                        <pre className="whitespace-pre-wrap">{t.out}</pre>
-                      </div>
-                    ))}
-                  </div>
-                  <form
-                    className="mt-2 flex gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const f = e.currentTarget.elements.namedItem("cmd") as HTMLInputElement;
-                      void runTerminal(f.value);
-                      f.value = "";
-                    }}
-                  >
-                    <label className="sr-only" htmlFor="cmd">
-                      Command
-                    </label>
-                    <input id="cmd" name="cmd" list="cmds" autoComplete="off" spellCheck={false} disabled={paused} placeholder="Type a command, or help" className="field num" />
-                    <datalist id="cmds">
-                      {view.terminal.commands.map((c) => (
-                        <option key={c.command} value={c.command} />
-                      ))}
-                    </datalist>
-                    <button type="submit" className="btn btn-secondary" disabled={busy || paused}>
-                      Run
-                    </button>
-                  </form>
-                </div>
-              ) : current ? (
-                <article className="grid gap-x-6 px-6 py-5 xl:grid-cols-[1fr_200px]">
-                  <div className="min-w-0">
-                    <h2 className="text-[19px] font-semibold leading-snug">{current.title}</h2>
-                    {current.summary ? <p className="mt-0.5 text-ink-2">{current.summary}</p> : null}
-                    <div className="mt-5">
-                      {docs[current.id] ? (
-                        <ArtifactView artifact={docs[current.id]} />
-                      ) : (
-                        <p className="text-ink-2" role="status">
-                          Opening the document
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  {/* Provenance sits in the margin: where a document came from is part of reading it. */}
-                  <aside className="mt-6 border-t border-line pt-4 xl:mt-0 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0" aria-label="Where this document comes from">
-                    <dl className="space-y-3 text-[12.5px]">
-                      <div>
-                        <dt className="text-ink-3">Source</dt>
-                        <dd className="num">{current.provenance.source}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-ink-3">Owner</dt>
-                        <dd className="num">{current.provenance.owner}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-ink-3">As of</dt>
-                        <dd className="num">{current.provenance.asOf}</dd>
-                      </div>
-                    </dl>
-                  </aside>
-                </article>
-              ) : (
-                <div className="mx-auto max-w-[62ch] px-6 py-10">
-                  <h2 className="font-display text-[28px] leading-tight tracking-[-0.01em]">{view.objective}</h2>
-                  <p className="mt-4 text-[15px] leading-relaxed text-ink-2">{view.brief}</p>
-                  <p className="mt-6 text-[13.5px] text-ink-2">
-                    Open a document from the left to begin. A hollow ring marks what you have not looked at yet. When you are ready, record your decision in the panel on the right.
-                    About {view.estimatedMinutes} minutes.
-                  </p>
-                </div>
-              )}
-            </div>
-            {appActions.length && !query ? (
-              <div className="flex-none border-t border-line bg-surface px-4 py-2.5">
-                <p className="mb-1.5 text-[12px] font-semibold text-ink-2">What you can do in {view.apps.find((a) => a.key === app)?.label}</p>
-                <div className="flex flex-wrap gap-2">
-                  {appActions.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      disabled={paused || (a.done && !a.repeatable)}
-                      onClick={() => setPendingAction(a)}
-                      className={a.kind === "authorize" ? "btn btn-danger btn-sm" : "btn btn-secondary btn-sm"}
-                      title={a.description}
-                    >
-                      {a.label}
-                      {a.done && !a.repeatable ? " (done)" : ""}
-                    </button>
-                  ))}
-                </div>
+                    {label}
+                  </button>
+                ))}
+                <p className="ml-3 hidden min-w-0 truncate text-[12.5px] text-ink-2 xl:block">{timeline.length ? `Latest: ${timeline[timeline.length - 1].title}` : ""}</p>
+                <button
+                  type="button"
+                  className="btn btn-quiet btn-sm ml-auto"
+                  onClick={() => setDrawer(drawer === "closed" ? "activity" : "closed")}
+                  aria-label={drawer === "closed" ? "Open the activity drawer" : "Close the activity drawer"}
+                >
+                  {drawer === "closed" ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                </button>
               </div>
-            ) : null}
-          </Panel>
-          <Separator className="w-1 bg-transparent transition-colors hover:bg-primary-soft data-[separator=active]:bg-primary" aria-label="Resize assistant panel" />
-
-          <Panel defaultSize="29%" minSize="22%" maxSize="42%" className="flex min-w-0 flex-col border-l border-line bg-surface">
-            <div role="tablist" aria-label="Session panels" className="flex flex-none border-b border-line">
+              {drawer !== "closed" ? (
+                <div id="drawer-body" className="h-[34vh] max-h-[320px] overflow-y-auto border-t border-line px-5 py-4">
+                  {drawer === "activity" ? <Timeline items={[...timeline].reverse()} /> : status}
+                </div>
+              ) : null}
+            </section>
+          </>
+        ) : (
+          <>
+            {/* Small screens: one surface at a time. Everything stays mounted so nothing is lost on switching. */}
+            <div className="min-h-0 flex-1">
+              <div hidden={pane !== "sources"} className="h-full">
+                {sources}
+              </div>
+              <div hidden={pane !== "work"} className="h-full">
+                {work}
+              </div>
+              <div hidden={pane !== "assistant"} className="h-full">
+                {assistant}
+              </div>
+              <div hidden={pane !== "activity"} className="h-full overflow-y-auto bg-surface px-4 py-4">
+                {status}
+                <h2 className="mb-3 mt-6 text-[14px] font-semibold">Activity</h2>
+                <Timeline items={[...timeline].reverse()} />
+              </div>
+            </div>
+            <nav aria-label="Workbench sections" className="grid flex-none grid-cols-4 border-t border-line bg-surface">
               {(
                 [
-                  ["coworker", view.coworker.name],
-                  ["decide", "Decide"],
-                  ["timeline", "Timeline"],
+                  ["sources", "Sources"],
+                  ["work", "Work"],
+                  ["assistant", view.coworker.name],
+                  ["activity", "Activity"],
                 ] as const
               ).map(([k, label]) => (
                 <button
                   key={k}
-                  role="tab"
                   type="button"
-                  id={`tab-${k}`}
-                  aria-selected={side === k}
-                  aria-controls={`panel-${k}`}
-                  onClick={() => setSide(k)}
-                  className={clsx("h-10 flex-1 border-b-2 text-[13px] font-semibold", side === k ? "border-accent text-ink" : "border-transparent text-ink-2 hover:text-ink")}
+                  aria-current={pane === k ? "page" : undefined}
+                  onClick={() => setPane(k)}
+                  className={clsx("h-12 border-t-2 text-[12.5px] font-semibold", pane === k ? "border-accent text-ink" : "border-transparent text-ink-2")}
                 >
                   {label}
+                  {k === "sources" && unread ? <span className="ml-1 rounded-full bg-primary px-1.5 text-[11px] text-white">{unread}</span> : null}
                 </button>
               ))}
-            </div>
-            {/* The coworker stays mounted so a streaming reply survives switching tabs. */}
-            <div role="tabpanel" id="panel-coworker" aria-labelledby="tab-coworker" hidden={side !== "coworker"} className="min-h-0 flex-1">
-              <Coworker
-                runId={runId}
-                history={history}
-                aiMode={aiMode}
-                disabled={paused}
-                bridge={{
-                  view,
-                  openArtifact,
-                  onView: setView,
-                  approve: async (actionId) => {
-                    const out = await send({ type: "act", actionId, via: "coworker_proposal" });
-                    return out ? `Done. ${out.notes.join(" ")}` : "That could not be carried out.";
-                  },
-                }}
-              />
-            </div>
-            {side === "decide" ? (
-              <div role="tabpanel" id="panel-decide" aria-labelledby="tab-decide" className="min-h-0 flex-1 overflow-y-auto">
-                <Decide view={view} busy={busy} paused={paused} onSubmit={(d) => send({ type: "decide", ...d })} />
-              </div>
-            ) : null}
-            {side === "timeline" ? (
-              <div role="tabpanel" id="panel-timeline" aria-labelledby="tab-timeline" className="min-h-0 flex-1 overflow-y-auto p-4">
-                <Timeline items={timeline} />
-              </div>
-            ) : null}
-          </Panel>
-        </Group>
+            </nav>
+          </>
+        )}
 
         {paused ? (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[oklch(0.972_0.007_240/0.86)]">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[oklch(0.972_0.007_240/0.86)] px-4">
             <div className="panel max-w-[420px] p-6 text-center shadow-float">
               <h2 className="text-[18px] font-semibold">Session paused</h2>
               <p className="mt-1 text-ink-2">Everything is saved. You can close this tab and come back; the simulated world waits for you.</p>
@@ -514,8 +783,8 @@ export function Workbench({
         ) : null}
 
         {toast ? (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-4">
-            <div className="pointer-events-auto w-full max-w-[640px] shadow-float">
+          <div className="pointer-events-none absolute inset-x-0 bottom-16 z-30 flex justify-center px-4 lg:bottom-14">
+            <div className="rise-in pointer-events-auto w-full max-w-[640px] shadow-float">
               <Notice tone={toast.tone === "bad" ? "bad" : "info"} title={toast.tone === "bad" ? "That did not go through" : "What happened"}>
                 {toast.text}{" "}
                 <button type="button" className="ml-1 underline" onClick={() => setToast(null)}>
@@ -526,97 +795,230 @@ export function Workbench({
           </div>
         ) : null}
       </div>
-
-      {/* Keyed by action so the input starts empty each time a different action is opened. */}
-      <ActionDialog
-        key={pendingAction?.id ?? "none"}
-        action={pendingAction}
-        busy={busy}
-        onClose={() => setPendingAction(null)}
-        onConfirm={async (input) => {
-          const a = pendingAction!;
-          const out = await send({ type: "act", actionId: a.id, input });
-          if (out) setPendingAction(null);
-        }}
-      />
     </div>
   );
 }
 
-function ActionDialog({ action, busy, onClose, onConfirm }: { action: Action | null; busy: boolean; onClose: () => void; onConfirm: (input?: string | number) => void }) {
-  const [value, setValue] = useState("");
-  if (!action) return null;
+function StatusItem({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div>
+      <dt className="text-[12px] text-ink-2">{label}</dt>
+      <dd className="num text-[15px] font-medium">{value}</dd>
+      <dd className="text-[12px] text-ink-3">{note}</dd>
+    </div>
+  );
+}
+
+/** The landing state of the work surface: the assignment, who is waiting, and where to start. */
+function Desk({
+  view,
+  mode,
+  opened,
+  unread,
+  onOpenApp,
+  onOpenDoc,
+  onDecide,
+}: {
+  view: LearnerView;
+  mode: "practice" | "assessment";
+  opened: number;
+  unread: number;
+  onOpenApp: (key: string) => void;
+  onOpenDoc: (id: string) => void;
+  onDecide: () => void;
+}) {
+  const waiting = view.messages.filter((m) => m.channel === "inbox").slice(-2);
+  const apps = view.apps.filter((a) => a.key !== "messages" && (a.key !== "terminal" || view.terminal));
+  return (
+    <div className="mx-auto max-w-[860px] px-6 py-8">
+      <p className="text-[12.5px] text-ink-2">
+        Your assignment · about {view.estimatedMinutes} minutes · {mode === "assessment" ? "scored" : "practice"}
+      </p>
+      <h2 className="mt-1 font-display text-[clamp(24px,3vw,32px)] leading-[1.15] tracking-[-0.01em]">{view.objective}</h2>
+      <p className="mt-4 max-w-[66ch] text-[15px] leading-relaxed text-ink-2">{view.brief}</p>
+
+      <div className="mt-8 grid gap-x-10 gap-y-8 md:grid-cols-2">
+        <section aria-labelledby="desk-waiting">
+          <h3 id="desk-waiting" className="text-[14px] font-semibold">
+            Who is waiting on you
+          </h3>
+          <ul className="mt-2 divide-y divide-line border-y border-line">
+            {waiting.map((m) => (
+              <li key={m.id} className="py-2.5">
+                <p className="text-[13px]">
+                  <span className="font-semibold">{m.from}</span>
+                  <span className="text-ink-2"> · {m.fromTitle}</span>
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-[13.5px] text-ink-2">{m.text}</p>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="btn btn-quiet btn-sm mt-2 !px-0" onClick={() => onOpenApp("messages")}>
+            Open messages{unread ? ` (${unread} unread)` : ""}
+          </button>
+        </section>
+
+        <section aria-labelledby="desk-apps">
+          <h3 id="desk-apps" className="text-[14px] font-semibold">
+            Where the evidence lives
+          </h3>
+          <ul className="mt-2 divide-y divide-line border-y border-line">
+            {apps.map((a) => {
+              const docs = view.artifacts.filter((x) => x.app === a.key);
+              if (!docs.length && a.key !== "terminal") return null;
+              return (
+                <li key={a.key}>
+                  <button
+                    type="button"
+                    onClick={() => (docs.length === 1 ? onOpenDoc(docs[0].id) : onOpenApp(a.key))}
+                    className="flex w-full items-center justify-between gap-3 py-2 text-left hover:text-primary"
+                  >
+                    <span className="font-semibold">{a.label}</span>
+                    <span className="flex items-center gap-2 text-[12.5px] text-ink-2">
+                      {a.key === "terminal" ? "Simulated shell" : `${docs.filter((d) => d.viewed).length} of ${docs.length} opened`}
+                      <span className="flex gap-1" aria-hidden="true">
+                        {docs.map((d) => (
+                          <Ring key={d.id} seen={d.viewed} />
+                        ))}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </div>
+
+      <p className="mt-8 max-w-[66ch] text-[13.5px] text-ink-2">
+        {opened === 0 ? "Start anywhere. " : ""}
+        {view.coworker.name} has already made a recommendation, in the panel beside this one. When you have seen enough,{" "}
+        <button type="button" className="font-semibold text-primary underline" onClick={onDecide}>
+          record your decision
+        </button>
+        . More than one answer can be defensible.
+      </p>
+    </div>
+  );
+}
+
+/** Performs one scenario action in place, without taking the learner away from the evidence. */
+function ActionComposer({ action, busy, onClose, onConfirm }: { action: Action; busy: boolean; onClose: () => void; onConfirm: (input?: string | number) => void }) {
   const spec = action.input;
+  const initial = spec?.type === "text" ? (spec.initial ?? "") : "";
+  const [value, setValue] = useState(initial);
   const ready =
     !spec ||
     (spec.type === "text" ? value.trim().length >= spec.minLength : spec.type === "choice" ? value !== "" : value !== "" && Number(value) >= spec.min && Number(value) <= spec.max);
+  let field: ReactNode = null;
+  if (spec?.type === "text")
+    field = (
+      <>
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor="act-in" className="text-[13px] font-semibold">
+            {spec.label}
+          </label>
+          {initial ? (
+            <span className="flex items-center gap-2 text-[12px] text-ink-2">
+              {value === initial ? "This is the AI's draft, unedited." : "Edited from the AI's draft."}
+              <button type="button" className="underline" onClick={() => setValue(initial)} disabled={value === initial}>
+                Restore the draft
+              </button>
+            </span>
+          ) : null}
+        </div>
+        <textarea
+          id="act-in"
+          rows={initial ? 6 : 4}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="field text-[14px] leading-relaxed"
+          aria-describedby="act-hint"
+          autoFocus
+        />
+        <p id="act-hint" className="mt-1 text-[12px] text-ink-3">
+          At least {spec.minLength} characters. {value.trim().length} so far.
+        </p>
+      </>
+    );
+  else if (spec?.type === "choice")
+    field = (
+      <fieldset>
+        <legend className="mb-1.5 text-[13px] font-semibold">{spec.label}</legend>
+        <div className="grid gap-1.5 md:grid-cols-2">
+          {spec.options.map((o) => (
+            <label
+              key={o.id}
+              className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border border-line-strong p-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary-soft"
+            >
+              <input type="radio" name="choice" value={o.id} checked={value === o.id} onChange={() => setValue(o.id)} className="mt-1 accent-[var(--primary)]" />
+              <span>{o.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  else if (spec?.type === "number")
+    field = (
+      <>
+        <label htmlFor="act-in" className="mb-1.5 block text-[13px] font-semibold">
+          {spec.label}
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            id="act-in"
+            type="number"
+            min={spec.min}
+            max={spec.max}
+            step="any"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            className="field num !w-32"
+            autoFocus
+          />
+          <span className="text-ink-2">{spec.unit}</span>
+        </div>
+        <p className="mt-1 text-[12px] text-ink-3">
+          Between {spec.min} and {spec.max}.
+        </p>
+      </>
+    );
+
   return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-[oklch(0.24_0.035_258/0.35)]" />
-        <Dialog.Content className="fixed left-1/2 top-[16vh] z-50 w-[min(520px,calc(100vw-32px))] -translate-x-1/2 rounded-[10px] border border-line bg-surface p-5 shadow-float">
-          <p className="text-[12px] font-semibold text-ink-2">{KIND_WORD[action.kind]}</p>
-          <Dialog.Title className="text-[17px] font-semibold">{action.label}</Dialog.Title>
-          <Dialog.Description className="mt-1 text-ink-2">{action.description}</Dialog.Description>
-          <form
-            className="mt-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (ready) onConfirm(spec ? (spec.type === "number" ? Number(value) : value) : undefined);
-            }}
-          >
-            {spec?.type === "text" ? (
-              <>
-                <label htmlFor="act-in" className="mb-1.5 block text-[13px] font-semibold">
-                  {spec.label}
-                </label>
-                <textarea id="act-in" rows={5} value={value} onChange={(e) => setValue(e.target.value)} className="field" aria-describedby="act-hint" />
-                <p id="act-hint" className="mt-1 text-[12px] text-ink-3">
-                  At least {spec.minLength} characters. {value.trim().length} so far.
-                </p>
-              </>
-            ) : spec?.type === "choice" ? (
-              <fieldset>
-                <legend className="mb-1.5 text-[13px] font-semibold">{spec.label}</legend>
-                <div className="space-y-1.5">
-                  {spec.options.map((o) => (
-                    <label
-                      key={o.id}
-                      className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border border-line-strong p-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary-soft"
-                    >
-                      <input type="radio" name="choice" value={o.id} checked={value === o.id} onChange={() => setValue(o.id)} className="mt-1 accent-[var(--primary)]" />
-                      <span>{o.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ) : spec?.type === "number" ? (
-              <>
-                <label htmlFor="act-in" className="mb-1.5 block text-[13px] font-semibold">
-                  {spec.label}
-                </label>
-                <div className="flex items-center gap-2">
-                  <input id="act-in" type="number" min={spec.min} max={spec.max} step="any" value={value} onChange={(e) => setValue(e.target.value)} className="field num !w-32" />
-                  <span className="text-ink-2">{spec.unit}</span>
-                </div>
-                <p className="mt-1 text-[12px] text-ink-3">
-                  Between {spec.min} and {spec.max}.
-                </p>
-              </>
-            ) : null}
-            <p className="mt-4 text-[12.5px] text-ink-2">This changes the simulated company and is recorded on your timeline.</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button type="button" className="btn btn-quiet" onClick={onClose}>
-                Cancel
-              </button>
-              <button type="submit" className={action.kind === "authorize" ? "btn btn-danger" : "btn btn-primary"} disabled={!ready || busy}>
-                {action.label}
-              </button>
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <section
+      role="region"
+      aria-label={`Action: ${action.label}`}
+      className="rise-in max-h-[62%] flex-none overflow-y-auto border-t-2 border-accent bg-surface px-4 py-3.5"
+      onKeyDown={(e) => e.key === "Escape" && onClose()}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) onConfirm(spec ? (spec.type === "number" ? Number(value) : value) : undefined);
+        }}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold text-ink-2">{KIND_WORD[action.kind]}</p>
+            <h2 className="text-[16px] font-semibold">{action.label}</h2>
+            <p className="mt-0.5 max-w-[78ch] text-ink-2">{action.description}</p>
+          </div>
+          <button type="button" className="btn btn-quiet !h-8 !w-8 !p-0" aria-label="Close without doing this" onClick={onClose}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {field ? <div className="mt-3 max-w-[820px]">{field}</div> : null}
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <button type="submit" className={action.kind === "authorize" ? "btn btn-danger" : "btn btn-primary"} disabled={!ready || busy}>
+            {action.label}
+          </button>
+          <button type="button" className="btn btn-quiet" onClick={onClose}>
+            Cancel
+          </button>
+          <p className="text-[12.5px] text-ink-2">This changes the simulated company and is recorded on your activity log.</p>
+        </div>
+      </form>
+    </section>
   );
 }
 
@@ -677,7 +1079,10 @@ function Decide({
         <legend className="text-[13px] font-semibold">How confident are you?</legend>
         <div className="mt-2 grid grid-cols-5 gap-1.5">
           {[1, 2, 3, 4, 5].map((n) => (
-            <label key={n} className="cursor-pointer rounded-[6px] border border-line-strong px-1 py-2 text-center has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
+            <label
+              key={n}
+              className="cursor-pointer rounded-[6px] border border-line-strong px-1 py-2 text-center has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary"
+            >
               <input type="radio" name="confidence" value={n} checked={confidence === n} onChange={() => setConfidence(n)} className="sr-only" />
               <span className="num block text-[15px] font-medium">{n}</span>
               <span className="block text-[11px] leading-tight text-ink-2">{labels[n]}</span>

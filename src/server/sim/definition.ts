@@ -122,6 +122,10 @@ const effectSchema = z.object({
   /** For number inputs: only applies when the value is above / at-or-below this bound. */
   over: z.number().optional(),
   atMost: z.number().optional(),
+  /** For text inputs: applies when the text contains any of these phrases (case-insensitive). */
+  textIncludes: z.array(z.string()).optional(),
+  /** For text inputs: applies only when the text contains none of these phrases. */
+  textExcludes: z.array(z.string()).optional(),
   setFlags: z.array(z.string()).default([]),
   clearFlags: z.array(z.string()).default([]),
   setMetrics: z.record(z.string(), z.number()).default({}),
@@ -137,7 +141,13 @@ export const actionSchema = z.object({
   kind: z.enum(["verify", "operate", "communicate", "escalate", "authorize"]),
   input: z
     .discriminatedUnion("type", [
-      z.object({ type: z.literal("text"), label: z.string(), minLength: z.number().default(20) }),
+      z.object({
+        type: z.literal("text"),
+        label: z.string(),
+        minLength: z.number().default(20),
+        /** A draft the learner edits before sending, usually written by the AI coworker. */
+        initial: z.string().optional(),
+      }),
       z.object({
         type: z.literal("choice"),
         label: z.string(),

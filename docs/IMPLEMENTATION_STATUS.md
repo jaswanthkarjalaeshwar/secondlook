@@ -10,9 +10,9 @@ Last verified: all checks below were run on the commit that introduced this file
 | `pnpm typecheck` | Clean |
 | `pnpm lint` | Clean |
 | `pnpm format:check` | Clean |
-| `pnpm test` | 113 tests passing (unit and integration) |
+| `pnpm test` | 117 tests passing (unit and integration) |
 | `pnpm db:init` | Works on a fresh database and upgrades an existing one |
-| `pnpm test:e2e` | 11 specs passing: 12 learner and admin journeys plus accessibility |
+| `pnpm test:e2e` | 13 specs passing: 12 learner and admin journeys, accessibility, the shell, and the small-screen workbench |
 | `pnpm eval:prompts` | 14 of 14 passing in scripted mode. **Not yet run against a live model.** |
 | `pnpm build` | Succeeds |
 
@@ -63,10 +63,37 @@ Last verified: all checks below were run on the commit that introduced this file
   messages; action dialogs; decision form with rationale and confidence; live timeline; AI
   coworker built on assistant-ui primitives with streaming, cancel, source chips, and approval
   cards for proposed actions; command palette and keyboard shortcuts.
-- **Tested:** e2e 1, 3, 4, 9, 12; axe checks on the workbench.
+- **Second pass (workplace experience):**
+  - Shell top bar: department and role, search, open-session link, assigned-work progress, help,
+    notifications drawn from persisted work, account menu. Navigation becomes a drawer below 1024px.
+  - Atlas handbook (`/atlas`): company figures, segments, named accounts, work in progress,
+    policies and a searchable directory.
+  - Workbench: a desk landing state; side-by-side document compare; actions that open in place
+    instead of a modal; AI drafts the learner edits before sending, with consequences decided by
+    what was actually sent; a claims notebook where the learner records their read of each AI
+    claim with evidence attached (recorded as events, never scored, shown beside the truth in the
+    results); a collapsible bottom drawer for activity and status; a one-surface-at-a-time layout
+    for small screens.
+  - Content: an editable PRD and problem statement (Product), an editable customer acknowledgement
+    (Customer Success), a recorded explanation on the vendor record (Finance), an AI-drafted
+    incident update to revise (Engineering).
+- **Tested:** e2e 1, 3, 4, 9, 12, plus "the shell shows where you are" and "the workbench adapts
+  to a small screen"; unit "editable drafts and the claim notebook"; axe checks on the workbench.
+- **Reviewed in a browser:** Product and Engineering workbenches at 1440px, the learner home and
+  the Engineering workbench at 375px. Defects found and fixed: component classes overriding
+  responsive utilities, the phone header collapsing the title, filled rings missing in the
+  activity log, a duplicated person in the directory. Customer Success and Finance workbenches
+  were exercised by the browser tests, not inspected by eye in this pass.
 - **Known limitations:**
-  - The workbench is desktop-first. Below about 900px the three panels are cramped; phones are
-    not a supported way to play a simulation.
+  - Phones can play a simulation, but wide tables and side-by-side compare scroll inside their
+    container and are more comfortable from tablet width up.
+  - "Undo" exists only where the scenario defines it (placing a hold removes a queued payment;
+    a rollback reverses a deploy). There is no general undo of a recorded action, by design.
+  - Text effects match phrases the author listed. A reply that makes the same promise in
+    different words is not caught; this is deterministic and reviewable, and it is limited.
+  - The department pages are a scenario list and module catalogue. The per-department
+    "overview" surfaces first planned (product overview, account dashboard, financial overview,
+    service health) exist as documents inside scenarios, not as standing dashboards outside one.
   - assistant-ui message branching and editing are not exposed, since an edited message would
     need its recorded event reconciled.
   - A chat reply interrupted by a reload is kept as far as it got; the stream is not resumed.

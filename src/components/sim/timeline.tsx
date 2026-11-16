@@ -3,6 +3,7 @@ import type { TimelineItem } from "@/server/sim/timeline";
 
 const WORD: Record<TimelineItem["kind"], string> = {
   start: "Start",
+  mark: "Your read",
   view: "Read",
   action: "Action",
   ask: "Asked AI",
@@ -19,7 +20,7 @@ export function Timeline({ items, active }: { items: TimelineItem[]; active?: nu
   return (
     <ol className="relative">
       {items.map((it) => {
-        const own = it.kind === "view" || it.kind === "action" || it.kind === "ask" || it.kind === "terminal" || it.kind === "decision";
+        const own = it.kind === "mark" || it.kind === "view" || it.kind === "action" || it.kind === "ask" || it.kind === "terminal" || it.kind === "decision";
         return (
           <li
             key={it.seq}
@@ -27,7 +28,7 @@ export function Timeline({ items, active }: { items: TimelineItem[]; active?: nu
             aria-current={active === it.seq ? "step" : undefined}
           >
             <span className="absolute bottom-0 left-[4.5px] top-3 w-px bg-line last:hidden" aria-hidden="true" />
-            <span className="ring-mark relative mt-1 bg-surface" data-seen={own} role="img" aria-label={own ? "You did this" : "This happened"} />
+            <span className={clsx("ring-mark relative mt-1", !own && "bg-surface")} data-seen={own} role="img" aria-label={own ? "You did this" : "This happened"} />
             <div className="min-w-0">
               <p className="text-[11.5px] text-ink-3">
                 <span className="font-semibold text-ink-2">{WORD[it.kind]}</span> ·{" "}

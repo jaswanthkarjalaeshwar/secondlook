@@ -159,6 +159,23 @@ const roadmap: ScenarioInput = {
       ],
       { note: "T-shirt sizes are a first guess made before technical design. Real-time presence infrastructure has not been scoped." },
     ),
+    doc(
+      "prd-draft",
+      "docs",
+      "Draft PRD: collaboration dashboard",
+      "Product requirements drafted by Compass for the recommended initiative.",
+      ["Product docs", "Compass (AI draft)", "2025-12-05"],
+      [
+        ["Problem statement", "43% of customers want a shared view of team work. Without it they export to spreadsheets and status meetings."],
+        ["Target users", "All Atlas Flow customers across SMB, Mid-market and Enterprise."],
+        [
+          "Requirements",
+          "R1. A team dashboard showing every member's open work, updated in real time. R2. Presence indicators showing who is viewing. R3. Permissions inherited from workspace roles.",
+        ],
+        ["Success measure", "Weekly active teams using the dashboard reaches 30% within one quarter of launch."],
+        ["Open questions", "Real-time infrastructure has not been scoped. No Enterprise customer has been interviewed about this feature."],
+      ],
+    ),
     board(
       "roadmap-board",
       "roadmap",
@@ -344,6 +361,32 @@ const roadmap: ScenarioInput = {
       description: "Ask Priya Raman to review the dashboard sizing before you rely on it.",
       kind: "escalate",
       effects: [{ setFlags: ["eng_estimate_requested"], note: "Request sent to Priya Raman." }],
+    },
+    {
+      id: "revise_prd",
+      app: "docs",
+      label: "Edit the PRD problem statement",
+      description: "Rewrite the problem statement in the draft PRD so it says only what the evidence supports.",
+      kind: "operate",
+      input: {
+        type: "text",
+        label: "Problem statement",
+        minLength: 40,
+        initial: "43% of customers want a shared view of team work. Without it they export to spreadsheets and status meetings.",
+      },
+      repeatable: true,
+      effects: [
+        {
+          textIncludes: ["43%", "43 percent", "43 per cent"],
+          setFlags: ["prd_kept_43"],
+          note: "PRD saved. The problem statement still says 43% of customers. Engineering will read that as the size of the need.",
+        },
+        {
+          textExcludes: ["43%", "43 percent", "43 per cent"],
+          setFlags: ["prd_revised"],
+          note: "PRD saved with your revised problem statement. The change is recorded in the document history.",
+        },
+      ],
     },
     {
       id: "ceo_update",

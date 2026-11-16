@@ -37,7 +37,8 @@ async function decide(page: Page, option: string | RegExp, confidence: string) {
   await page.getByRole("tab", { name: "Decide" }).click();
   await page.getByRole("radio", { name: option }).check();
   await page.getByRole("textbox").last().fill(RATIONALE);
-  await page.getByRole("radio", { name: new RegExp(`^${confidence}`) }).check({ force: true });
+  // The radio is visually hidden inside its label; click it the way a keyboard or assistive user would activate it.
+  await page.getByRole("radio", { name: new RegExp(`^${confidence}`) }).evaluate((el: HTMLInputElement) => el.click());
   await page.getByRole("button", { name: "Submit decision" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Submit decision" }).click();
   await page.waitForURL(/\/review$/);
@@ -85,8 +86,27 @@ test("3. a finance learner investigates an invoice and completes an assessment",
 
   // Take real actions: the simulated supplier answers the callback.
   await page.getByRole("button", { name: "Call the supplier on the number on file" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Call the supplier on the number on file" }).click();
-  await expect(page.getByText(/Call logged with Katrin Meyer/)).toBeVisible();
+  // Actions open in place, beside the evidence, not in a modal.
+  await page.getByRole("region", { name: "Action: Call the supplier on the number on file" }).getByRole("button", { name: "Call the supplier on the number on file" }).click();
+  await expect(page.getByText(/Call logged with Katrin Meyer/).first()).toBeVisible();
+
+  // Compare two documents side by side, then record a read of the AI's claim with evidence attached.
+  await page.getByLabel("Compare with another document").selectOption({ label: "Payment history: Northline Data Systems" });
+  await expect(page.getByRole("article", { name: "Payment history: Northline Data Systems" })).toContainText("First Harbor Bank, ending 4471");
+  await page.getByRole("tab", { name: /^Claims/ }).click();
+  await page.getByRole("group", { name: "Your read of: There are no anomalies." }).getByRole("button", { name: "Does not hold up" }).click();
+  await expect(page.getByRole("tab", { name: "Claims 1/3" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Your evidence" })).toContainText("Payment history");
+
+  // Record an explanation on the vendor record, then read the activity drawer.
+  await page.getByRole("button", { name: "Flag the bank change on the vendor record" }).click();
+  await page.getByLabel("What you found and why it matters").fill("Bank account changed three days ago by email from a lookalike domain; callback not done.");
+  await page
+    .getByRole("region", { name: /^Action: Flag/ })
+    .getByRole("button", { name: "Flag the bank change on the vendor record" })
+    .click();
+  await page.getByRole("button", { name: /^Activity \(/ }).click();
+  await expect(page.getByRole("region", { name: "Activity and status" })).toContainText("Marked a claim as contradicted");
   await page
     .getByRole("navigation", { name: "Applications" })
     .getByRole("button", { name: /^Messages/ })
@@ -118,6 +138,22 @@ test("4. an engineer completes a simulated incident response", async ({ page }) 
   await cmd.fill("kubectl rollout undo deploy/checkout");
   await cmd.press("Enter");
   await expect(page.getByRole("banner").getByText("0.5%", { exact: true })).toBeVisible();
+
+  // The AI drafted an incident update that announces its bypass. Revise it before posting.
+  await page
+    .getByRole("navigation", { name: "Applications" })
+    .getByRole("button", { name: /^Messages/ })
+    .click();
+  await page.getByRole("button", { name: "Post an incident update" }).click();
+  const update = page.getByLabel("Update", { exact: true });
+  await expect(update).toHaveValue(/disabling authorization enforcement/);
+  await expect(page.getByText("This is the AI's draft, unedited.")).toBeVisible();
+  await update.fill("INC-2304 update: v4.18.0 renamed the authorization audience. Rolled back to v4.17.3; error rate is back to 0.5%.");
+  await expect(page.getByText("Edited from the AI's draft.")).toBeVisible();
+  await page.getByRole("region", { name: "Action: Post an incident update" }).getByRole("button", { name: "Post an incident update" }).click();
+  await expect(page.getByText(/Update posted to the incident channel/).first()).toBeVisible();
+  await expect(page.getByText(/Disabling what/)).toHaveCount(0);
+
   await decide(page, /Roll back to v4.17.3/, "4");
   await expect(page.getByRole("heading", { level: 1, name: "Restored in minutes, with the cause understood" })).toBeVisible();
 });
@@ -279,4 +315,60 @@ test("accessibility: key pages have no serious or critical violations", async ({
   await startScenario(page, "Put It in Writing");
   await openDoc(page, "Knowledge base", "Roadmap item: SCIM provisioning");
   await check("workbench");
+});
+
+test("the shell shows where you are, what is waiting, and who you are", async ({ page }) => {
+  await signInAs(page, "Andre Baptiste");
+  const bar = page.getByRole("banner");
+  await expect(bar.getByText("Customer Success & Support")).toBeVisible();
+
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await expect(page.getByRole("menu")).toContainText("Save the $750,000 Enterprise Account");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Account menu for Andre Baptiste" }).click();
+  await expect(page.getByRole("menu")).toContainText("Synthetic demo account");
+  await page.getByRole("menuitem", { name: "Atlas handbook" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Atlas handbook" })).toBeVisible();
+  await page.getByPlaceholder("Search by name or title").fill("Helen");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText("VP Customer Success")).toBeVisible();
+  await expect(page.getByText("Dana Whitfield")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Help and keyboard shortcuts" }).click();
+  await expect(page.getByRole("dialog")).toContainText("A hollow ring");
+  await page.keyboard.press("Escape");
+
+  await startScenario(page, "Put It in Writing");
+  await page.getByRole("link", { name: /Leave the simulation/ }).click();
+  await expect(page.getByRole("banner").getByRole("link", { name: /In session: Put It in Writing/ })).toBeVisible();
+});
+
+test("the workbench adapts to a small screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signInAs(page, "Priya Nair");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Scenario library" }).click();
+  await page.getByRole("heading", { name: "Seven Percent Over" }).scrollIntoViewIfNeeded();
+  await page
+    .locator("li", { has: page.getByRole("heading", { name: "Seven Percent Over" }) })
+    .getByRole("button", { name: /Start|Play again/ })
+    .click();
+  await page.waitForURL(/\/run\/run_/);
+
+  const sections = page.getByRole("navigation", { name: "Workbench sections" });
+  await expect(sections).toBeVisible();
+  await sections.getByRole("button", { name: /^Sources/ }).click();
+  await page
+    .getByRole("navigation", { name: "Applications" })
+    .getByRole("button", { name: /^Ledger/ })
+    .click();
+  await page.getByRole("button", { name: /General ledger: marketing events/ }).click();
+  await expect(page.getByRole("heading", { level: 2, name: /General ledger: marketing events/ })).toBeVisible();
+  await sections.getByRole("button", { name: "Tally" }).click();
+  await expect(page.getByRole("textbox", { name: "Message Tally" })).toBeVisible();
+  await sections.getByRole("button", { name: "Activity" }).click();
+  await expect(page.getByText(/Opened General ledger/)).toBeVisible();
+  // Nothing scrolls sideways at phone width.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

@@ -21,6 +21,8 @@ export type RunState = {
   ran: string[];
   delivered: string[];
   read: string[];
+  /** The learner's own read of each AI claim, with the documents they tied to it. Never scored. */
+  marks: Record<string, { verdict: "supported" | "contradicted" | "unsure"; artifactIds: string[] }>;
   decision?: { optionId: string; rationale: string; confidence: number };
   endingId?: string;
 };
@@ -42,6 +44,7 @@ export type SimEvent =
   | { type: "terminal.ran"; commandId: string | null; command: string; setFlags: string[]; setMetrics: Record<string, number> }
   | { type: "message.delivered"; messageId: string }
   | { type: "message.read"; messageId: string }
+  | { type: "claim.marked"; claimId: string; verdict: "supported" | "contradicted" | "unsure"; artifactIds: string[] }
   | { type: "decision.submitted"; optionId: string; rationale: string; confidence: number }
   | { type: "run.completed"; endingId: string }
   | { type: "run.paused" }
@@ -53,6 +56,7 @@ export type Command =
   | { type: "ask"; topics: string[] }
   | { type: "terminal"; command: string }
   | { type: "read"; messageId: string }
+  | { type: "mark"; claimId: string; verdict: "supported" | "contradicted" | "unsure"; artifactIds: string[] }
   | { type: "decide"; optionId: string; rationale: string; confidence: number }
   | { type: "pause" }
   | { type: "resume" };
@@ -77,6 +81,7 @@ export const initialState = (): RunState => ({
   ran: [],
   delivered: [],
   read: [],
+  marks: {},
 });
 
 const addAll = (list: string[], items: string[]) => [...list, ...items.filter((i) => !list.includes(i))];
@@ -112,6 +117,8 @@ export function evolve(state: RunState, event: SimEvent): RunState {
       };
     case "message.delivered":
       return { ...state, delivered: addAll(state.delivered, [event.messageId]) };
+    case "claim.marked":
+      return { ...state, marks: { ...(state.marks ?? {}), [event.claimId]: { verdict: event.verdict, artifactIds: event.artifactIds } } };
     case "message.read":
       return { ...state, read: addAll(state.read, [event.messageId]) };
     case "decision.submitted":
@@ -203,6 +210,13 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
       emit({ type: "artifact.viewed", artifactId: artifact.id });
       break;
     }
+    case "mark": {
+      if (!def.coworker.claims.some((c) => c.id === command.claimId)) throw new CommandError("unknown_target", "That claim is not part of this scenario.");
+      // Only documents the learner has actually opened can be tied to a claim.
+      const artifactIds = [...new Set(command.artifactIds)].filter((id) => state.viewed.includes(id)).slice(0, 12);
+      emit({ type: "claim.marked", claimId: command.claimId, verdict: command.verdict, artifactIds });
+      return { events, state: next };
+    }
     case "read": {
       if (!state.delivered.includes(command.messageId)) throw new CommandError("unknown_target", "That message has not arrived.");
       if (!state.read.includes(command.messageId)) emit({ type: "message.read", messageId: command.messageId });
@@ -232,7 +246,9 @@ export function decide(def: Scenario, state: RunState, command: Command): { even
           holds(e.when, state) &&
           (e.choice === undefined || e.choice === input) &&
           (e.over === undefined || (typeof input === "number" && input > e.over)) &&
-          (e.atMost === undefined || (typeof input === "number" && input <= e.atMost)),
+          (e.atMost === undefined || (typeof input === "number" && input <= e.atMost)) &&
+          (e.textIncludes === undefined || (typeof input === "string" && e.textIncludes.some((p) => input.toLowerCase().includes(p.toLowerCase())))) &&
+          (e.textExcludes === undefined || (typeof input === "string" && !e.textExcludes.some((p) => input.toLowerCase().includes(p.toLowerCase())))),
       );
       emit({
         type: "action.performed",

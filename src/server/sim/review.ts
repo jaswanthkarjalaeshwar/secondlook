@@ -76,6 +76,8 @@ export async function reviewData(actor: Actor, runId: string) {
     coaching,
     claims: def.coworker.claims.map((c) => ({
       ...c,
+      // The learner's own notebook entry for this claim, shown beside the truth. Never scored.
+      yourRead: state.marks?.[c.id]?.verdict ?? null,
       evidence: c.evidence.map((id) => ({ id, title: def.artifacts.find((x) => x.id === id)?.title ?? id, viewed: state.viewed.includes(id) })),
     })),
     facts: def.facts,

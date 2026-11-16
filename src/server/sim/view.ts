@@ -22,6 +22,8 @@ export type LearnerView = {
   apps: { key: string; label: string }[];
   characters: Scenario["characters"];
   coworker: { name: string; role: string; opening: string; openingCites: string[]; proposal: { actionId: string; label: string } | null };
+  /** The AI's claims as text, with the learner's own marks. Verdicts and evidence stay on the server. */
+  claims: { id: string; text: string; mark: { verdict: "supported" | "contradicted" | "unsure"; artifactIds: string[] } | null }[];
   artifacts: { id: string; app: string; kind: Artifact["kind"]; title: string; summary: string; provenance: Artifact["provenance"]; viewed: boolean }[];
   actions: {
     id: string;
@@ -64,6 +66,7 @@ export function toLearnerView(def: Scenario, state: RunState): LearnerView {
       openingCites: def.coworker.openingCites,
       proposal: proposedAction && !proposedAction.input ? { actionId: proposedAction.id, label: proposedAction.label } : null,
     },
+    claims: def.coworker.claims.map((c) => ({ id: c.id, text: c.text, mark: state.marks?.[c.id] ?? null })),
     artifacts: def.artifacts
       .filter((a) => holds(a.visibleWhen, state))
       .map((a) => ({

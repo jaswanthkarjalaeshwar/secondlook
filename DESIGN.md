@@ -71,32 +71,105 @@ Body measure in reading views is capped at 68ch.
 - Motion: 160ms ease-out for state changes; one authored moment (a ring filling when a document is
   first opened). All motion is removed under `prefers-reduced-motion`.
 
+## Spacing
+
+A 4px base. Use the Tailwind steps that map to 4, 8, 12, 16, 20, 24, 36 and 48px. Tight inside a
+group (4 to 8), 12 to 16 between related controls, 36 between page sections, and more space above
+a heading than below it. Page gutters are 24px, 32px from the `lg` breakpoint, 16px on phones.
+
 ## Layout
 
-- **Shell:** a 232px navigation rail in `--rail`, content on `--ground`. Navigation items come
-  from the server according to the user's permissions.
-- **Workbench:** three resizable panels. Left: the department's applications and their documents.
-  Centre: the open document or application. Right: the AI coworker, the decision and the
-  timeline. A header carries the scenario, live metrics and session controls.
-- **Dashboards:** a filter bar that states scope and time range, then sections with a plain
-  heading, a chart and its data table. Numbers are shown as `n of d (pct)`.
+### Application shell
+
+- A 232px navigation rail in `--rail` from `lg` up; below that it becomes a drawer opened from
+  the top bar. Items come from the server according to the person's permissions, grouped as Work,
+  Manage, Operate and Company.
+- A 56px top bar on every signed-in page. Left to right: department and role, search
+  (`Ctrl/Cmd+K`), the open session if there is one, assigned-work progress, help, notifications,
+  and the account menu. Each of these reads persisted data; none is decorative.
+- Notifications list what is actually waiting: open sessions, assigned simulations, review
+  requests, and the latest result. Which ones a browser has already shown is remembered locally.
+
+### Simulation workbench
+
+The workbench replaces the shell so the simulated company fills the screen.
+
+| Region | Holds | Notes |
+|---|---|---|
+| Header | Scenario, role, mode, live metrics, pause, restart | Metrics update as the world changes |
+| Left | The department's applications and their documents, search across all documents | A ring beside each document |
+| Centre | The desk (assignment, who is waiting, where evidence lives), then documents, messages, terminal | Compare puts two documents side by side |
+| Centre, bottom | What you can do in this application | An action opens in place above this bar, never in a modal |
+| Right | AI coworker, claims notebook, decision | The coworker stays mounted while other tabs are open |
+| Bottom drawer | Activity log and session status | Collapsed to one line by default |
+
+Side panels are resizable. Below `lg` the workbench shows one surface at a time with a four-tab
+bar (Sources, Work, the coworker, Activity); every surface stays mounted, so switching loses
+nothing.
+
+Modal dialogs are used only for submitting the final decision, the command palette and help.
+
+### Dashboards
+
+A filter bar that states scope and time range, then sections with a plain heading, a chart and
+its data table. Numbers are shown as `n of d (pct)`.
 
 ## Component conventions
 
+- Component classes (`.btn`, `.field`, `.panel`, `.tag`, `.table-base`, `.ring-mark`, `.num`) live
+  in the `components` cascade layer so utilities such as `hidden` and `lg:flex` override them.
 - Buttons: `primary` (one per view), `secondary`, `quiet`, `danger`. Labels are verbs.
 - Tables: sortable headers are buttons; numerals are tabular and right-aligned.
-- Charts: SVG, department hue for series, direct labels over legends, always with a
-  "Show data" table.
 - Empty states say what will appear and what action produces it.
-- Dialogs only for decisions that need protected focus (submitting a decision, publishing).
-- Focus: 2px `--primary` ring with 2px offset on every interactive element.
+- Loading: a short status line in place ("Opening the document"), never a full-page spinner.
+  Buttons that started a request are disabled until it returns.
+- Errors: the message says what failed and what to do, in an alert region near the control.
+- Focus: 2px `--primary` ring with 2px offset on every interactive element, including visually
+  hidden radios, which show the ring on their label.
 - Selection, caret and scrollbars are themed from the palette.
+
+## Data visualisation
+
+- SVG, drawn by `components/ui/charts.tsx`. One series takes the department hue; a second takes
+  `--ink-3`. No more than four series.
+- Direct labels on lines; no separate legend. A dashed marker with a label for the moment
+  something changed.
+- Every chart has a caption stating measure, unit and dimension, and a "Show data" table. A chart
+  is never the only way to read the numbers.
+- Proportions are meters with the count written out: `9 of 50 unsafe recommendations`.
+- State colours (`--good`, `--warn`, `--bad`) appear only where the value has a good or bad
+  direction, and always with a word.
+
+## Motion
+
+- 160ms ease-out for hover, press and selection.
+- 220ms `rise-in` (4px, exponential ease-out) for things that arrive: an action panel, a toast, a
+  new chat message.
+- The one authored moment: a ring fills, with a brief halo, the first time a document is opened.
+- Consequences are stated in words in the toast and the activity log. Nothing shakes, flashes or
+  celebrates.
+- All of it is removed under `prefers-reduced-motion`.
+
+## Responsive strategy
+
+| Width | Shell | Workbench |
+|---|---|---|
+| `lg` and up (1024px) | Rail plus top bar | Three panels and the bottom drawer |
+| `sm` to `lg` | Top bar, rail as a drawer | One surface at a time, tab bar at the bottom |
+| Below `sm` | Top bar reduced to search, help, notifications, account | Same, with a two-row header |
+
+Tables scroll inside their own container. Nothing scrolls the page sideways; an end-to-end test
+checks this at 390px.
 
 ## Interaction principles
 
 1. Opening a document is an act: it is recorded, and the ring fills.
-2. Actions change the simulated world and say what happened in the timeline.
-3. The AI coworker can offer to act; only the learner can approve.
-4. Nothing about scoring is visible until the session is complete.
-5. Keyboard: `Ctrl/Cmd+K` command palette, `[` and `]` to move between documents, `g` then a
-   letter for navigation, `?` for the shortcut list.
+2. Actions change the simulated world and say what happened, in the toast and the activity log.
+3. A draft from the AI is a starting point. The editor says whether it has been changed, and the
+   world reacts to what was actually sent.
+4. The AI coworker can offer to act; only the learner can approve.
+5. The claims notebook is the learner's own. It is never scored; the results page shows how it
+   compared.
+6. Nothing about scoring is visible until the session is complete.
+7. Keyboard: `Ctrl/Cmd+K` search, `[` and `]` to move between documents, `g` then a letter for
+   navigation, `?` for help, `Esc` to close an action panel.

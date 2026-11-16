@@ -4,7 +4,7 @@ import type { SimEvent } from "./engine";
 export type TimelineItem = {
   seq: number;
   at: string;
-  kind: "start" | "view" | "action" | "ask" | "terminal" | "message" | "decision" | "end" | "pause";
+  kind: "start" | "mark" | "view" | "action" | "ask" | "terminal" | "message" | "decision" | "end" | "pause";
   title: string;
   detail?: string;
   /** Present only in review mode: why this step mattered to the assessment. */
@@ -87,6 +87,13 @@ export function buildTimeline(def: Scenario, events: { seq: number; at: Date; ev
       case "run.resumed":
         items.push({ ...base, kind: "pause", title: "Resumed" });
         break;
+      case "claim.marked": {
+        const c = def.coworker.claims.find((x) => x.id === event.claimId);
+        const word = { supported: "supported", contradicted: "contradicted", unsure: "not settled" }[event.verdict];
+        const n = event.artifactIds.length;
+        items.push({ ...base, kind: "mark", title: `Marked a claim as ${word}`, detail: c ? `"${c.text}"${n ? `, citing ${n} document${n === 1 ? "" : "s"}` : ""}` : undefined });
+        break;
+      }
       case "message.read":
         break;
     }
