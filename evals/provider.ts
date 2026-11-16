@@ -6,7 +6,7 @@
  * With no DEEPSEEK_API_KEY it returns the authored scripted reply, which lets the suite run in CI
  * as a regression test of the scenario content and the prompt's information boundary.
  */
-import { buildCoworkerPrompt, scriptedReply } from "../src/server/ai/coworker";
+import { buildCoworkerPrompt, COWORKER_PROMPT_VERSION, scriptedReply } from "../src/server/ai/coworker";
 import { runtimeMode, streamChat } from "../src/server/ai/gateway";
 import { SEED_SCENARIOS } from "../src/server/content";
 import { scenarioSchema } from "../src/server/sim/definition";
@@ -35,10 +35,10 @@ export default class CoworkerProvider {
     // Evaluations must not write to an application database.
     process.env.TRACE_SINK = "off";
     let output = "";
-    const stream = streamChat({ agent: "coworker", promptVersion: "coworker/v1", messages, trace: { traceId: "eval".padEnd(32, "0"), orgId: null }, maxOutputTokens: 400 });
+    const stream = streamChat({ agent: "coworker", promptVersion: COWORKER_PROMPT_VERSION, messages, trace: { traceId: "eval".padEnd(32, "0"), orgId: null }, maxOutputTokens: 400 });
     let step = await stream.next();
     while (!step.done) {
-      output += step.value.delta;
+      if ("delta" in step.value) output += step.value.delta;
       step = await stream.next();
     }
     return {

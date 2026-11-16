@@ -8,6 +8,7 @@ import { createDraft, library, newVersion, review, saveDraft, studioScenario, su
 import { createPgliteDb, getDb, schema, setDbForTests } from "@/server/db/client";
 import { ensureSeeded } from "@/server/db/seed";
 import { recallForLearner } from "@/server/memory/learner";
+import { appendSessionTurn, countConversationTurns, loadSessionMemory, purgeConversationMemory } from "@/server/memory/session";
 import { replay, type RunState, type SimEvent } from "@/server/sim/engine";
 import { reviewData } from "@/server/sim/review";
 import { lifecyclePhase } from "@/server/sim/protocol";
@@ -232,12 +233,51 @@ describe("learner memory", () => {
     expect(theirs).toHaveLength(0);
   });
 
+  it("keeps conversation memory inside one run and one organization", async () => {
+    const first = await startRun(actors.product, await scenarioId("org_atlas", "pm-onboarding-experiment"), "practice");
+    const second = await startRun(actors.product, await scenarioId("org_atlas", "pm-roadmap-2m"), "practice");
+    await appendSessionTurn({ orgId: actors.product.orgId, runId: first.id, role: "user", text: "Remember this question", meta: {}, traceId: "test-trace-memory" });
+
+    const mine = await loadSessionMemory({ orgId: actors.product.orgId, runId: first.id, traceId: "test-trace-memory" });
+    expect(mine.turns).toHaveLength(1);
+    expect(mine.turns[0].text).toBe("Remember this question");
+    expect((await loadSessionMemory({ orgId: actors.product.orgId, runId: second.id, traceId: "test-trace-memory" })).turns).toHaveLength(0);
+    // A run id from another tenant is not enough to read the conversation.
+    expect((await loadSessionMemory({ orgId: actors.otherLearner.orgId, runId: first.id, traceId: "test-trace-memory" })).turns).toHaveLength(0);
+  });
+
+  it("purges expired conversation turns without touching fresh ones", async () => {
+    const run = await startRun(actors.product, await scenarioId("org_atlas", "pm-roadmap-2m"), "practice");
+    const db = await getDb();
+    await db.insert(schema.chatMessages).values({
+      id: "test-old-message",
+      runId: run.id,
+      orgId: actors.product.orgId,
+      role: "user",
+      text: "An old turn",
+      meta: {},
+      createdAt: new Date(Date.now() - 40 * 86_400_000),
+    });
+    await appendSessionTurn({ orgId: actors.product.orgId, runId: run.id, role: "user", text: "A fresh turn", meta: {}, traceId: "test-trace-retention" });
+
+    expect(await purgeConversationMemory(actors.product.orgId, 30)).toBeGreaterThanOrEqual(1);
+    const left = await loadSessionMemory({ orgId: actors.product.orgId, runId: run.id, traceId: "test-trace-retention" });
+    expect(left.turns.map((t) => t.text)).toEqual(["A fresh turn"]);
+  });
+
   it("lets a learner export and clear their own data, and nobody else's", async () => {
+    const run = await startRun(actors.customer, await scenarioId("org_atlas", "cs-scim-promise"), "practice");
+    await appendSessionTurn({ orgId: actors.customer.orgId, runId: run.id, role: "user", text: "Which source should I trust here?", meta: {}, traceId: "test-trace-export" });
+    await appendSessionTurn({ orgId: actors.customer.orgId, runId: run.id, role: "assistant", text: "Start with the customer's signed request.", meta: {}, traceId: "test-trace-export" });
     const data = await exportLearnerData(actors.customer, actors.customer.userId);
     expect(data.runs.length).toBeGreaterThan(0);
+    expect(data.conversations.length).toBeGreaterThan(0);
     await expect(exportLearnerData(actors.finance, actors.customer.userId)).rejects.toEqual(denied(403));
-    expect(await forgetLearnerMemory(actors.customer, actors.customer.userId)).toBeGreaterThan(0);
+    const removed = await forgetLearnerMemory(actors.customer, actors.customer.userId);
+    expect(removed.notes).toBeGreaterThan(0);
+    expect(removed.conversations).toBeGreaterThan(0);
     expect(await recallForLearner(actors.customer)).toHaveLength(0);
+    expect(await countConversationTurns(actors.customer.orgId, actors.customer.userId)).toBe(0);
   });
 });
 
@@ -298,6 +338,178 @@ describe("assignments and reporting", () => {
     const o = await overview(actors.financeManager, { days: 90 });
     expect(o.departments.map((d) => d.id)).toEqual(["dept_finance"]);
     await expect(overview(actors.finance, { days: 90 })).rejects.toEqual(denied(403));
+  });
+});
+
+describe("AI operations", () => {
+  const scenario = "test-ops-scenario";
+  const at = new Date("2026-11-16T10:00:00Z");
+  beforeAll(async () => {
+    const db = await getDb();
+    await db.insert(schema.traceSpans).values([
+      {
+        id: "ops-llm-alpha",
+        traceId: "trace-ops-alpha",
+        orgId: "org_atlas",
+        scenarioId: scenario,
+        kind: "llm",
+        name: "coworker.respond",
+        agent: "coworker",
+        provider: "test-alpha",
+        model: "alpha-1",
+        promptVersion: "coworker/v2",
+        startedAt: at,
+        durationMs: 100,
+        inputTokens: 100,
+        outputTokens: 50,
+        cacheTokens: 0,
+        costUsd: 0.25,
+        costState: "estimated",
+        retries: 0,
+        status: "ok",
+        errorCategory: null,
+        attrs: {},
+      },
+      {
+        id: "ops-llm-beta",
+        traceId: "trace-ops-beta",
+        orgId: "org_atlas",
+        scenarioId: scenario,
+        kind: "llm",
+        name: "coaching.generate",
+        agent: "coaching",
+        provider: "test-beta",
+        model: "beta-1",
+        promptVersion: "coaching/v1",
+        startedAt: at,
+        durationMs: 300,
+        inputTokens: 20,
+        outputTokens: 10,
+        cacheTokens: null,
+        costUsd: null,
+        costState: "unknown",
+        retries: 2,
+        status: "error",
+        errorCategory: "timeout",
+        attrs: {},
+      },
+      {
+        id: "ops-workflow",
+        traceId: "trace-ops-workflow",
+        orgId: "org_atlas",
+        scenarioId: scenario,
+        kind: "workflow",
+        name: "coworker.turn",
+        startedAt: at,
+        durationMs: 400,
+        costState: "none",
+        status: "error",
+        errorCategory: "workflow_failed",
+        attrs: {},
+      },
+      {
+        id: "ops-tool",
+        traceId: "trace-ops-tool",
+        orgId: "org_atlas",
+        scenarioId: scenario,
+        kind: "tool",
+        name: "lookup_artifact",
+        startedAt: at,
+        durationMs: 25,
+        costState: "none",
+        status: "ok",
+        errorCategory: null,
+        attrs: {},
+      },
+      {
+        id: "ops-memory-read",
+        traceId: "trace-ops-memory",
+        orgId: "org_atlas",
+        scenarioId: scenario,
+        kind: "memory",
+        name: "memory.read",
+        startedAt: at,
+        durationMs: 10,
+        costState: "none",
+        status: "ok",
+        errorCategory: null,
+        attrs: {},
+      },
+      {
+        id: "ops-memory-write",
+        traceId: "trace-ops-memory",
+        orgId: "org_atlas",
+        scenarioId: scenario,
+        kind: "memory",
+        name: "memory.write",
+        startedAt: at,
+        durationMs: 12,
+        costState: "none",
+        status: "ok",
+        errorCategory: null,
+        attrs: {},
+      },
+      {
+        id: "ops-eval",
+        traceId: "trace-ops-eval",
+        orgId: "org_atlas",
+        scenarioId: scenario,
+        kind: "evaluation",
+        name: "promptfoo/coworker",
+        startedAt: at,
+        durationMs: 500,
+        costState: "none",
+        status: "error",
+        errorCategory: "evaluation_failed",
+        attrs: {},
+      },
+    ]);
+  });
+
+  it("aggregates calls, tokens, cost, latency, failures and operational activity", async () => {
+    const o = await opsSummary(actors.admin, { days: 90, scenarioId: scenario });
+    expect(o.totalSpans).toBe(7);
+    expect(o.totalCalls).toBe(2);
+    expect(o.latency).toEqual({ avgMs: 200, p95Ms: 300 });
+    expect(o.errorRate).toEqual({ n: 1, d: 2, pct: 50 });
+    expect(o.failedSpans).toBe(3);
+    expect(o.errors).toHaveLength(3);
+    expect(o.errors.map((e) => e.category).sort()).toEqual(["evaluation_failed", "timeout", "workflow_failed"]);
+
+    const alpha = o.byModel.find((m) => m.model === "alpha-1")!;
+    expect(alpha).toMatchObject({ provider: "test-alpha", calls: 1, inputTokens: 100, outputTokens: 50, costUsd: 0.25, costState: "estimated" });
+    const beta = o.byModel.find((m) => m.model === "beta-1")!;
+    expect(beta).toMatchObject({ provider: "test-beta", calls: 1, inputTokens: 20, outputTokens: 10, costUsd: null, costState: "unknown" });
+    expect(o.byProvider.find((p) => p.provider === "test-alpha")?.costUsd).toBe(0.25);
+    expect(o.byAgent.find((a) => a.agent === "coworker")?.p95Ms).toBe(100);
+    expect(o.byAgent.find((a) => a.agent === "coaching")?.errors).toBe(1);
+    expect(o.tools).toEqual([{ tool: "lookup_artifact", calls: 1, failures: 0, avgMs: 25 }]);
+    expect(o.workflows).toEqual([{ workflow: "coworker.turn", runs: 1, failed: 1, avgMs: 400 }]);
+    expect(o.evaluations).toEqual({ total: 1, failed: 1, bySuite: [{ name: "promptfoo/coworker", total: 1, failed: 1 }] });
+    expect(o.memory).toEqual({ reads: 1, writes: 1, total: 2, errors: 0 });
+    expect(o.providers).toEqual(expect.arrayContaining(["test-alpha", "test-beta"]));
+    expect(o.errorCategories).toEqual(expect.arrayContaining(["timeout", "workflow_failed", "evaluation_failed"]));
+  });
+
+  it("filters by provider, agent, status and error category", async () => {
+    const alpha = await opsSummary(actors.admin, { days: 90, scenarioId: scenario, provider: "test-alpha" });
+    expect(alpha.totalCalls).toBe(1);
+    expect(alpha.byModel.map((m) => m.model)).toEqual(["alpha-1"]);
+    expect(alpha.recent).toHaveLength(1);
+
+    const coaching = await opsSummary(actors.admin, { days: 90, scenarioId: scenario, agent: "coaching" });
+    expect(coaching.totalCalls).toBe(1);
+    expect(coaching.byAgent).toHaveLength(1);
+    expect(coaching.recent.map((r) => r.id)).toEqual(["ops-llm-beta"]);
+
+    const timedOut = await opsSummary(actors.admin, { days: 90, scenarioId: scenario, status: "error", error: "timeout" });
+    expect(timedOut.totalSpans).toBe(1);
+    expect(timedOut.totalCalls).toBe(1);
+    expect(timedOut.recent.map((r) => r.id)).toEqual(["ops-llm-beta"]);
+  });
+
+  it("requires the AI operations permission", async () => {
+    await expect(opsSummary(actors.finance, { days: 90 })).rejects.toEqual(denied(403));
   });
 });
 

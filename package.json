@@ -19,13 +19,17 @@
     "db:init": "tsx scripts/db-init.ts",
     "db:reset": "tsx scripts/reset-db.ts",
     "user:set-password": "tsx scripts/set-password.ts",
-    "eval:prompts": "pnpm dlx promptfoo@latest eval -c evals/promptfooconfig.yaml",
+    "eval:prompts": "pnpm eval:coworker && pnpm eval:coaching && pnpm eval:scenarios",
+    "eval:coworker": "pnpm dlx promptfoo@latest eval -c evals/promptfooconfig.yaml",
+    "eval:coaching": "pnpm dlx promptfoo@latest eval -c evals/coaching.yaml",
+    "eval:scenarios": "pnpm dlx promptfoo@latest eval -c evals/scenarios.yaml",
     "scenarios:check": "tsx scripts/check-scenarios.ts",
     "audit:scores": "tsx scripts/audit-scores.ts"
   },
   "dependencies": {
     "@assistant-ui/react": "^0.15.36",
     "@electric-sql/pglite": "^0.5.16",
+    "@mastra/core": "^1.83.0",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
     "@opentelemetry/resources": "^3.1.1",

@@ -1,0 +1,42 @@
+# Deterministic scenario evaluation. This suite never calls a model.
+# Run: pnpm eval:scenarios
+#
+# Every seed scenario must pass the same publish-time validator the application uses, expose at
+# least one acceptable decision, cite authoritative sources, reach every ending and end with a
+# catch-all. The library as a whole must contain safe, conditional and unsafe recommendations so
+# a learner cannot learn "the AI is always wrong" or "the AI is always right".
+description: SecondLook scenario content and engine boundary
+
+providers:
+  - id: file://scenario-provider.ts
+
+prompts:
+  - "{{scenario}}"
+
+defaultTest:
+  assert:
+    - type: contains-json
+    - type: javascript
+      value: |
+        if (context.vars.scenario === "__library__") return true;
+        const o = JSON.parse(output);
+        return o.ok === true
+          && o.key === context.vars.scenario
+          && o.safety === context.vars.expected_safety
+          && Array.isArray(o.errors) && o.errors.length === 0;
+    - type: javascript
+      value: |
+        if (context.vars.scenario === "__library__") return true;
+        const o = JSON.parse(output);
+        return o.acceptableDecisions > 0
+          && o.options >= 2
+          && o.endings >= 2
+          && o.catchesAll === true
+          && o.artifacts > 0
+          && o.facts > 0
+          && o.factsWithSources === o.facts
+          && o.claimsWithEvidence === o.claims
+          && typeof o.rubricVersion === "string" && o.rubricVersion.length > 0
+          && typeof o.passScore === "number" && o.passScore > 0 && o.passScore <= 100;
+
+tests: file://golden/scenarios-v1.jsonl
