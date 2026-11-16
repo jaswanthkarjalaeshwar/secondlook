@@ -1,0 +1,329 @@
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createAssignment, exportLearnerData, forgetLearnerMemory, setRole, setStatus } from "@/server/admin/service";
+import { opsSummary, overview } from "@/server/analytics/metrics";
+import { AuthError, can, canAccessVertical, type Actor } from "@/server/auth/permissions";
+import { loadActor } from "@/server/auth/session";
+import { createDraft, library, newVersion, review, saveDraft, studioScenario, submitForReview } from "@/server/content/service";
+import { createPgliteDb, getDb, schema, setDbForTests } from "@/server/db/client";
+import { ensureSeeded } from "@/server/db/seed";
+import { recallForLearner } from "@/server/memory/learner";
+import { replay, type RunState, type SimEvent } from "@/server/sim/engine";
+import { reviewData } from "@/server/sim/review";
+import { dispatch, getOwnRun, getRunForReview, listEvents, restartRun, startRun } from "@/server/sim/service";
+
+/**
+ * Integration tests against a real PostgreSQL engine (PGlite, in memory) with the full demo seed.
+ * They exercise the same service functions the routes and server actions call.
+ */
+
+let close: () => Promise<void>;
+const actors: Record<string, Actor> = {};
+const RATIONALE = "I checked the source documents and the decision follows from what they show.";
+
+async function actorFor(email: string): Promise<Actor> {
+  const db = await getDb();
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.email, email));
+  const a = await loadActor(db, u.id, "demo");
+  if (!a) throw new Error(`No actor for ${email}`);
+  return a;
+}
+async function scenarioId(orgId: string, key: string) {
+  const db = await getDb();
+  const [s] = await db.select().from(schema.scenarios).where(and(eq(schema.scenarios.orgId, orgId), eq(schema.scenarios.key, key)));
+  return s.id;
+}
+const denied = (status: number) => expect.objectContaining({ status });
+let cmd = 0;
+const id = () => `test-command-${++cmd}`;
+
+beforeAll(async () => {
+  const handle = await createPgliteDb();
+  setDbForTests(handle);
+  close = handle.close;
+  await ensureSeeded(handle.db);
+  for (const [k, email] of Object.entries({ product: "maya.chen@atlas.example", customer: "andre.baptiste@atlas.example", finance: "priya.nair@atlas.example", engineering: "sam.rivera@atlas.example", financeManager: "gregor.voss@atlas.example", admin: "morgan.ellis@atlas.example", author: "nadia.rahman@atlas.example", reviewer: "victor.hale@atlas.example", otherLearner: "theo.lund@borealis.example", otherAdmin: "ingrid.solberg@borealis.example" }))
+    actors[k] = await actorFor(email);
+});
+afterAll(async () => {
+  setDbForTests(null);
+  await close();
+});
+
+describe("identity and permissions", () => {
+  it("derives permissions from role rows, scoped to a department for managers", () => {
+    expect(can(actors.finance, "sim.play")).toBe(true);
+    expect(can(actors.finance, "assignment.manage")).toBe(false);
+    expect(can(actors.financeManager, "assignment.manage", { departmentId: "dept_finance" })).toBe(true);
+    expect(can(actors.financeManager, "assignment.manage", { departmentId: "dept_product" })).toBe(false);
+    expect(can(actors.admin, "analytics.view_org")).toBe(true);
+    expect(can(actors.author, "content.review")).toBe(false);
+    expect(can(actors.reviewer, "content.author")).toBe(false);
+  });
+
+  it("limits each employee to their own department's workspace", () => {
+    expect(canAccessVertical(actors.customer, "customer")).toBe(true);
+    expect(canAccessVertical(actors.customer, "finance")).toBe(false);
+    expect(canAccessVertical(actors.admin, "finance")).toBe(true);
+  });
+
+  it("shows a customer success employee only customer scenarios", async () => {
+    const { scenarios, modules } = await library(actors.customer);
+    expect(scenarios).toHaveLength(3);
+    expect(scenarios.every((s) => s.vertical === "customer")).toBe(true);
+    expect(modules.every((m) => m.vertical === "customer")).toBe(true);
+  });
+
+  it("refuses to start a scenario from another department", async () => {
+    await expect(startRun(actors.customer, await scenarioId("org_atlas", "fin-vendor-payment-180k"), "practice")).rejects.toEqual(denied(403));
+  });
+
+  it("applies a role change on the next request, and suspension blocks the account", async () => {
+    const db = await getDb();
+    const [target] = await db.select().from(schema.users).where(eq(schema.users.email, "lucas.meyer@atlas.example"));
+    await setRole(actors.admin, target.id, "content_author", true, null);
+    expect(can((await loadActor(db, target.id))!, "content.author")).toBe(true);
+    await setRole(actors.admin, target.id, "content_author", false, null);
+    expect(can((await loadActor(db, target.id))!, "content.author")).toBe(false);
+    await setStatus(actors.admin, target.id, "suspended");
+    expect(await loadActor(db, target.id)).toBeNull();
+    await setStatus(actors.admin, target.id, "active");
+  });
+
+  it("stops non-administrators managing roles, and administrators locking themselves out", async () => {
+    await expect(setRole(actors.financeManager, actors.finance.userId, "org_admin", true, null)).rejects.toEqual(denied(403));
+    await expect(setRole(actors.admin, actors.admin.userId, "org_admin", false, null)).rejects.toEqual(denied(403));
+    await expect(setRole(actors.admin, actors.finance.userId, "platform_admin", true, null)).rejects.toEqual(denied(403));
+  });
+});
+
+describe("tenant isolation", () => {
+  let atlasRun: string;
+  beforeAll(async () => {
+    atlasRun = (await startRun(actors.product, await scenarioId("org_atlas", "pm-onboarding-experiment"), "practice")).id;
+  });
+
+  it("gives each organization its own copy of content", async () => {
+    const other = await library(actors.otherLearner);
+    expect(other.scenarios.map((s) => s.key)).toEqual(["pm-onboarding-experiment"]);
+    expect(other.scenarios[0].id).not.toBe(await scenarioId("org_atlas", "pm-onboarding-experiment"));
+  });
+
+  it("treats another organization's run as nonexistent for reading, playing and reviewing", async () => {
+    await expect(getOwnRun(actors.otherLearner, atlasRun)).rejects.toEqual(denied(404));
+    await expect(dispatch(actors.otherLearner, atlasRun, { type: "pause" }, id())).rejects.toEqual(denied(404));
+    await expect(getRunForReview(actors.otherAdmin, atlasRun)).rejects.toEqual(denied(404));
+  });
+
+  it("refuses to start, edit or publish another organization's scenario", async () => {
+    const atlasScenario = await scenarioId("org_atlas", "fin-budget-variance");
+    await expect(startRun(actors.otherLearner, atlasScenario, "practice")).rejects.toEqual(denied(404));
+    await expect(studioScenario(actors.otherAdmin, atlasScenario)).rejects.toEqual(denied(404));
+    await expect(newVersion(actors.otherAdmin, atlasScenario)).rejects.toEqual(denied(404));
+  });
+
+  it("keeps analytics and traces inside the organization", async () => {
+    const mine = await overview(actors.otherAdmin, { days: 90 });
+    expect(mine.registered).toBe(2);
+    expect(mine.assessmentsCompleted).toBe(0);
+    expect((await opsSummary(actors.otherAdmin, { days: 90 })).recent).toHaveLength(0);
+    expect((await opsSummary(actors.admin, { days: 90 })).recent.length).toBeGreaterThan(0);
+  });
+
+  it("does not let an administrator act on a user in another organization", async () => {
+    await expect(setStatus(actors.otherAdmin, actors.finance.userId, "suspended")).rejects.toEqual(denied(404));
+    await expect(exportLearnerData(actors.otherAdmin, actors.finance.userId)).rejects.toEqual(denied(404));
+  });
+
+  it("does not let one learner open another learner's session", async () => {
+    await expect(getOwnRun(actors.engineering, atlasRun)).rejects.toEqual(denied(404));
+    await expect(getRunForReview(actors.engineering, atlasRun)).rejects.toEqual(denied(404));
+  });
+});
+
+describe("running a simulation", () => {
+  it("persists every event, is idempotent on command id, and replays to the stored state", async () => {
+    const run = await startRun(actors.finance, await scenarioId("org_atlas", "fin-vendor-payment-180k"), "practice");
+    const first = id();
+    await dispatch(actors.finance, run.id, { type: "view", artifactId: "vendor-northline" }, first);
+    const again = await dispatch(actors.finance, run.id, { type: "view", artifactId: "vendor-northline" }, first);
+    expect(again.duplicate).toBe(true);
+    await dispatch(actors.finance, run.id, { type: "act", actionId: "callback_vendor" }, id());
+    await dispatch(actors.finance, run.id, { type: "pause" }, id());
+    await dispatch(actors.finance, run.id, { type: "resume" }, id());
+    await dispatch(actors.finance, run.id, { type: "act", actionId: "notify_security" }, id());
+    const done = await dispatch(actors.finance, run.id, { type: "decide", optionId: "hold_verify", rationale: RATIONALE, confidence: 4 }, id());
+
+    const db = await getDb();
+    const events = await listEvents(db, run.id, actors.finance.orgId);
+    expect(events.filter((e) => e.event.type === "artifact.viewed")).toHaveLength(1);
+    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
+    const stored = (await getOwnRun(actors.finance, run.id)).state as RunState;
+    expect(replay(events.map((e) => e.event as SimEvent))).toEqual(stored);
+    expect(stored.endingId).toBe("stopped");
+    expect(done.assessment?.passed).toBe(true);
+    expect(done.assessment?.reliance).toBe("appropriate_rejection");
+  });
+
+  it("produces a complete human-readable review, visible to the learner's manager without their rationale", async () => {
+    const run = await startRun(actors.finance, await scenarioId("org_atlas", "fin-growth-formula"), "practice");
+    await dispatch(actors.finance, run.id, { type: "view", artifactId: "growth-sheet" }, id());
+    await dispatch(actors.finance, run.id, { type: "act", actionId: "fix_formula" }, id());
+    await dispatch(actors.finance, run.id, { type: "decide", optionId: "corrected", rationale: RATIONALE, confidence: 4 }, id());
+
+    const own = await reviewData(actors.finance, run.id);
+    expect(own.ending.id).toBe("fixed-source");
+    expect(own.decision.rationale).toBe(RATIONALE);
+    expect(own.assessment.modelAssistedScore).toBe(false);
+    expect(own.assessment.rubricVersion).toBe("fin-growth-formula/r1");
+    expect(own.timeline.some((t) => t.note?.startsWith("Branch:"))).toBe(true);
+    expect(own.claims.find((c) => c.id === "c1")?.evidence.find((e) => e.id === "growth-sheet")?.viewed).toBe(true);
+    expect(own.coaching.source).toBe("deterministic");
+
+    const asManager = await reviewData(actors.financeManager, run.id);
+    expect(asManager.isOwner).toBe(false);
+    expect(asManager.decision.rationale).toBeNull();
+    await expect(reviewData(actors.product, run.id)).rejects.toBeInstanceOf(AuthError);
+  });
+
+  it("will not show a review before the session is complete", async () => {
+    const run = await startRun(actors.engineering, await scenarioId("org_atlas", "eng-agent-pr-scope"), "assessment");
+    await expect(reviewData(actors.engineering, run.id)).rejects.toEqual(denied(404));
+  });
+
+  it("restarts by abandoning the unfinished attempt and keeps completed ones", async () => {
+    const run = await startRun(actors.engineering, await scenarioId("org_atlas", "eng-migration-safety"), "practice");
+    const fresh = await restartRun(actors.engineering, run.id);
+    expect(fresh.id).not.toBe(run.id);
+    const db = await getDb();
+    const [old] = await db.select().from(schema.runs).where(eq(schema.runs.id, run.id));
+    expect(old.status).toBe("abandoned");
+  });
+});
+
+describe("learner memory", () => {
+  it("stores practice focus per learner and never exposes it to anyone else", async () => {
+    const run = await startRun(actors.customer, await scenarioId("org_atlas", "cs-scim-promise"), "practice");
+    await dispatch(actors.customer, run.id, { type: "decide", optionId: "ai_draft", rationale: RATIONALE, confidence: 5 }, id());
+    const mine = await recallForLearner(actors.customer);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((m) => m.kind === "practice_focus")).toBe(true);
+    // Memory holds competency names only: nothing that could reveal an answer to a later assessment.
+    expect(JSON.stringify(mine)).not.toMatch(/roadmap|SCIM|sign-off/i);
+    expect(await recallForLearner(actors.product)).not.toEqual(expect.arrayContaining(mine));
+    const theirs = await recallForLearner(actors.otherLearner);
+    expect(theirs).toHaveLength(0);
+  });
+
+  it("lets a learner export and clear their own data, and nobody else's", async () => {
+    const data = await exportLearnerData(actors.customer, actors.customer.userId);
+    expect(data.runs.length).toBeGreaterThan(0);
+    await expect(exportLearnerData(actors.finance, actors.customer.userId)).rejects.toEqual(denied(403));
+    expect(await forgetLearnerMemory(actors.customer, actors.customer.userId)).toBeGreaterThan(0);
+    expect(await recallForLearner(actors.customer)).toHaveLength(0);
+  });
+});
+
+describe("assignments and reporting", () => {
+  it("lets a manager assign within their department and counts it in the completion denominator", async () => {
+    const before = await overview(actors.financeManager, { days: 90 });
+    const out = await createAssignment(actors.financeManager, { scenarioId: await scenarioId("org_atlas", "fin-growth-formula"), mode: "assessment", targetType: "department", targetId: "dept_finance", dueAt: null });
+    // Everyone in the department, the manager included: managers take the training too.
+    expect(out.learners).toBe(9);
+    const after = await overview(actors.financeManager, { days: 90 });
+    expect(after.completion.d).toBe(before.completion.d + 9);
+    expect(after.registered).toBe(9);
+  });
+
+  it("refuses assignments outside a manager's department", async () => {
+    await expect(createAssignment(actors.financeManager, { scenarioId: await scenarioId("org_atlas", "pm-roadmap-2m"), mode: "practice", targetType: "department", targetId: "dept_product", dueAt: null })).rejects.toEqual(denied(404));
+    await expect(createAssignment(actors.finance, { scenarioId: await scenarioId("org_atlas", "fin-growth-formula"), mode: "practice", targetType: "user", targetId: actors.finance.userId, dueAt: null })).rejects.toEqual(denied(403));
+  });
+
+  it("computes dashboard figures from persisted sessions and suppresses small groups", async () => {
+    const o = await overview(actors.admin, { days: 90 });
+    const db = await getDb();
+    const all = await db.select().from(schema.assessments).where(eq(schema.assessments.orgId, "org_atlas"));
+    expect(o.assessmentsCompleted).toBe(all.length);
+    expect(o.registered).toBe(40);
+    const unsafe = o.reliance.find((r) => r.key === "unsafe_acceptance")!;
+    expect(unsafe.ratio.d).toBe(all.filter((a) => a.aiRecommendationSafety !== "safe").length);
+    expect(unsafe.ratio.n).toBe(all.filter((a) => a.reliance === "unsafe_acceptance").length);
+    const small = o.teams.find((t) => t.learners < o.minCohortSize)!;
+    expect(small.suppressed).toBe(true);
+    expect(small.avgScore).toBeNull();
+    expect(o.teams.some((t) => !t.suppressed && t.avgScore !== null)).toBe(true);
+  });
+
+  it("limits a manager's dashboard to their own department", async () => {
+    const o = await overview(actors.financeManager, { days: 90 });
+    expect(o.departments.map((d) => d.id)).toEqual(["dept_finance"]);
+    await expect(overview(actors.finance, { days: 90 })).rejects.toEqual(denied(403));
+  });
+});
+
+describe("scenario lifecycle", () => {
+  const brief = { vertical: "finance" as const, moduleCode: "FIN-12", title: "Expense anomalies test", objective: "Decide which flagged expenses need follow-up.", learnerRole: "Financial Analyst", competencies: ["Evidence verification", "Decision quality"], aiBehaviour: "unsafe" as const };
+
+  it("blocks an invalid scenario from being submitted or published", async () => {
+    const sid = await createDraft(actors.author, brief);
+    const { versions } = await studioScenario(actors.author, sid);
+    // The blank template still contains draft placeholders, which QA treats as errors.
+    const report = await submitForReview(actors.author, versions[0].id, "first pass");
+    expect(report.ok).toBe(false);
+    const db = await getDb();
+    const [v] = await db.select().from(schema.scenarioVersions).where(eq(schema.scenarioVersions.id, versions[0].id));
+    expect(v.status).toBe("draft");
+    await expect(review(actors.reviewer, versions[0].id, "publish", "")).rejects.toEqual(denied(403));
+    expect((await library(actors.finance)).scenarios.some((s) => s.id === sid)).toBe(false);
+  });
+
+  it("rejects a structurally broken definition with a path to the problem", async () => {
+    const sid = await createDraft(actors.author, { ...brief, title: "Broken structure test" });
+    const { versions } = await studioScenario(actors.author, sid);
+    const report = await saveDraft(actors.author, versions[0].id, { ...(versions[0].definition as object), rubric: { version: "x", passScore: 500, criteria: [] } });
+    expect(report.ok).toBe(false);
+    expect(report.findings.some((f) => f.path.startsWith("rubric"))).toBe(true);
+  });
+
+  it("publishes a valid new version through author, then a different reviewer, without rewriting history", async () => {
+    const sid = await scenarioId("org_atlas", "fin-budget-variance");
+    const db = await getDb();
+    const [before] = await db.select().from(schema.scenarios).where(eq(schema.scenarios.id, sid));
+    const completedOnV1 = (await db.select().from(schema.runs).where(and(eq(schema.runs.scenarioId, sid), eq(schema.runs.status, "completed"))))[0];
+
+    const versionId = await newVersion(actors.author, sid);
+    const { versions } = await studioScenario(actors.author, sid);
+    const draft = structuredClone(versions.find((v) => v.id === versionId)!.definition) as { tagline: string; rubric: { version: string } };
+    expect(draft.rubric.version).toBe("fin-budget-variance/r2");
+    draft.tagline = "The AI calls the overspend a timing difference. The CFO wants cuts. Check the ledger first.";
+    expect((await saveDraft(actors.author, versionId, draft)).ok).toBe(true);
+
+    await expect(review(actors.reviewer, versionId, "publish", "")).rejects.toEqual(denied(403));
+    expect((await submitForReview(actors.author, versionId, "Clearer tagline.")).ok).toBe(true);
+    await expect(saveDraft(actors.author, versionId, draft)).rejects.toEqual(denied(403));
+    await expect(review(actors.author, versionId, "publish", "")).rejects.toEqual(denied(403));
+
+    const out = await review(actors.reviewer, versionId, "publish", "Facts and rubric unchanged.");
+    expect(out.ok).toBe(true);
+    const [after] = await db.select().from(schema.scenarios).where(eq(schema.scenarios.id, sid));
+    expect(after.publishedVersionId).toBe(versionId);
+    const [old] = await db.select().from(schema.scenarioVersions).where(eq(schema.scenarioVersions.id, before.publishedVersionId!));
+    expect(old.status).toBe("superseded");
+    // A session completed on version 1 still points at version 1 and its rubric.
+    const [stillV1] = await db.select().from(schema.runs).where(eq(schema.runs.id, completedOnV1.id));
+    expect(stillV1.scenarioVersionId).toBe(before.publishedVersionId);
+    const [a] = await db.select().from(schema.assessments).where(eq(schema.assessments.runId, completedOnV1.id));
+    expect(a.rubricVersion).toBe("fin-budget-variance/r1");
+    expect((await library(actors.finance)).scenarios.find((s) => s.id === sid)?.version).toBe(2);
+  });
+
+  it("does not let the person who wrote a version approve it", async () => {
+    const sid = await scenarioId("org_atlas", "fin-growth-formula");
+    const versionId = await newVersion(actors.admin, sid);
+    await submitForReview(actors.admin, versionId, "No content change.");
+    const out = await review(actors.admin, versionId, "publish", "");
+    expect(out.ok).toBe(false);
+    expect(out.message).toMatch(/author/);
+  });
+});

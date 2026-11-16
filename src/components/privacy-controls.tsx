@@ -1,0 +1,35 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { exportMyData, forgetMemory } from "@/app/actions";
+
+export function PrivacyControls({ hasMemory }: { hasMemory: boolean }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await exportMyData();
+            if (!r.ok || !r.data) return setMsg(r.ok ? "Nothing to export." : r.error);
+            const url = URL.createObjectURL(new Blob([r.data], { type: "application/json" }));
+            const a = Object.assign(document.createElement("a"), { href: url, download: "secondlook-my-data.json" });
+            a.click();
+            URL.revokeObjectURL(url);
+            setMsg("Your data was downloaded as a JSON file.");
+          })
+        }
+      >
+        Download my data
+      </button>
+      <button type="button" className="btn btn-danger btn-sm" disabled={pending || !hasMemory} onClick={() => { if (confirm("Clear your coaching notes? Your results are kept; only the notes are removed.")) start(async () => { const r = await forgetMemory(); setMsg(r.ok ? (r.message ?? "Cleared.") : r.error); }); }}>
+        Clear coaching notes
+      </button>
+      {msg ? <p role="status" className="text-[13px] text-ink-2">{msg}</p> : null}
+    </div>
+  );
+}

@@ -1,0 +1,150 @@
+# Implementation status
+
+The single place to find what is built, what was verified, what is not done, and what to do
+next. Update it whenever a milestone moves.
+
+Last verified: all checks below were run on the commit that introduced this file.
+
+| Check | Result |
+|---|---|
+| `pnpm typecheck` | Clean |
+| `pnpm lint` | Clean |
+| `pnpm test` | 108 tests passing (unit and integration) |
+| `pnpm test:e2e` | 11 specs passing: 12 learner and admin journeys plus accessibility |
+| `pnpm eval:prompts` | 14 of 14 passing in scripted mode. **Not yet run against a live model.** |
+| `pnpm build` | Succeeds |
+
+## Milestone 0: foundations and documentation
+
+- **Implemented:** PRODUCT.md, DESIGN.md, ARCHITECTURE.md, docs/CONVENTIONS.md, SECURITY.md,
+  SCENARIO_AUTHORING.md, EVALUATIONS.md, OBSERVABILITY.md, RUNBOOK.md, CONTRIBUTING.md,
+  `.env.example`, five ADRs.
+- **Decisions:** modular monolith (ADR 0001); PostgreSQL with PGlite locally (ADR 0002).
+
+## Milestone 1: application foundation, identity, tenancy
+
+- **Implemented:** Next.js 16 app, Drizzle schema and migration, one sign-in, database-backed
+  sessions, scrypt passwords, roles as rows mapping to permission keys, department-scoped grants,
+  secondary workspace access, onboarding, rate limiting, audit log, seeded Atlas organization
+  (40 people, 4 departments, 8 teams) and a second organization.
+- **Tested:** integration suites "identity and permissions" and "tenant isolation"; e2e 2 and 10.
+- **Known limitations:**
+  - No SSO implementation. The session model and authorization are ready for it (SECURITY.md).
+  - No MFA, no password reset flow, no self-service invitation. Passwords are set with a script.
+  - Tenant isolation is enforced in the service layer only; no PostgreSQL row-level security.
+  - No Content-Security-Policy header.
+
+## Milestone 2: simulation runtime
+
+- **Implemented:** typed versioned scenario schema; decide/evolve engine; condition language;
+  messages that arrive on conditions; actions with typed inputs and effects; whitelisted
+  simulated terminal; metrics; branching endings; append-only event log; idempotent commands;
+  pause, resume, restart; replay.
+- **Tested:** unit "state machine" and "simulated terminal", determinism for all 12 scenarios;
+  integration "running a simulation"; e2e 11 and 12.
+- **Decisions:** event-sourced runs (ADR 0005).
+- **Known limitations:** terminal scrollback is browser state and is lost on reload (the commands
+  themselves are recorded and appear in the timeline). No time pressure or real-time clock.
+
+## Milestone 3: workbench and AI coworker interface
+
+- **Implemented:** three-panel resizable workbench; per-department applications; nine artifact
+  renderers (document, sortable and filterable table with formula bar, chart with data table,
+  thread, record with history, diff, filterable log, board, dependency graph); document search;
+  messages; action dialogs; decision form with rationale and confidence; live timeline; AI
+  coworker built on assistant-ui primitives with streaming, cancel, source chips, and approval
+  cards for proposed actions; command palette and keyboard shortcuts.
+- **Tested:** e2e 1, 3, 4, 9, 12; axe checks on the workbench.
+- **Known limitations:**
+  - The workbench is desktop-first. Below about 900px the three panels are cramped; phones are
+    not a supported way to play a simulation.
+  - assistant-ui message branching and editing are not exposed, since an edited message would
+    need its recorded event reconciled.
+  - A chat reply interrupted by a reload is kept as far as it got; the stream is not resumed.
+
+## Milestone 4: four departments, twelve scenarios
+
+- **Implemented:** 12 playable scenarios, three per department: one flagship, one where the AI is
+  right (`safe`), one where it is partly right (`conditional`). 72-module catalogue; modules
+  without a published scenario are shown as "Not yet authored".
+- **Tested:** every scenario passes publish validation; reliance and score regression tests.
+- **Known limitations:** 60 of 72 modules have no scenario. Cross-functional scenarios (one
+  incident seen from several departments in a single run) are not built; shared Atlas data makes
+  them possible.
+
+## Milestone 5: assessment, progress, dashboards, assignments, authoring
+
+- **Implemented:** deterministic assessment with per-criterion evidence, reliance classification,
+  calibration, named issues, immutable rubric versions; results page; learner progress and
+  competency profile; manager and organization dashboards with numerators, denominators, time
+  range filters and small-group suppression; assignments by department, team, job title or
+  person with due dates and completion tracking; Scenario Studio with drafting, checks, review by
+  a second person, publishing, versioning and retirement; people and role management; data
+  export and coaching-note deletion.
+- **Tested:** unit "assessment"; integration "assignments and reporting", "scenario lifecycle",
+  "learner memory"; e2e 5, 7.
+- **Known limitations:**
+  - **Scenario Studio:** the Story tab edits narrative fields as a form. Documents, facts, claims,
+    actions, branches, endings and the rubric are edited as JSON in the Definition tab, with
+    validation by path. There is no visual branch builder or artifact editor yet.
+  - **Model-assisted grading does not exist.** The written rationale is stored and shown to the
+    learner but is not scored. All scoring is rule-based.
+  - Dashboards aggregate in application code. Fine for thousands of sessions; move to SQL views
+    before that grows by orders of magnitude.
+  - "Cohort" comparisons are by department and team only; there is no free-form cohort object.
+  - Improvement is measured as first against latest attempt on the same scenario. Scheduled
+    unseen reassessment and long-term retention measurement are not built.
+  - Assignments resolve to people when created; someone who joins a team later is not added.
+  - No in-product hard-delete of a learner's sessions (SQL procedure in RUNBOOK.md).
+
+## Milestone 6: runtime AI, agents, observability, evaluation, memory
+
+- **Implemented:** provider abstraction and gateway (validation, timeout, bounded retry with
+  backoff, rate-limit handling, cancellation, token accounting, cost estimation with explicit
+  unknown state, prompt versions, tracing); DeepSeek adapter; scripted provider; graceful
+  degradation; coworker, coaching, authoring and QA agents with deterministic fallbacks; trace
+  store, AI operations console and per-session trace view; OpenTelemetry export to Phoenix with
+  OpenInference attributes; Promptfoo suite; learner memory with retention, export and deletion.
+- **Tested:** unit "LLM gateway" and "DeepSeek adapter" with controlled mocks; e2e 9;
+  Promptfoo in scripted mode.
+- **Known limitations, stated plainly:**
+  - **The live DeepSeek path has not been exercised against the real API.** No key was available
+    during development. The adapter is tested against mocked HTTP responses built from the
+    published API format. Before relying on it: set a key, run a simulation, and run
+    `pnpm eval:prompts`.
+  - **Phoenix export has not been verified against a running Phoenix instance.** The exporter is
+    wired and initializes; nobody has looked at the spans in Phoenix yet.
+  - **Mastra, mem0 and Graphiti are not installed.** This is a decision, not an omission: no
+    current workflow needs orchestration, extracted memory or a temporal graph. The reasons and
+    the conditions for adopting each are in ADR 0003 and ADR 0004, and the seams
+    (`LearnerMemoryStore`, `KnowledgeGraph`, single-call agents behind the gateway) are in place.
+  - No scheduled job purges traces or expired memory; retention is a setting plus SQL in the
+    runbook.
+  - In scripted mode the coworker matches questions by keyword, so an off-topic or unusually
+    phrased question gets its fallback line or a loosely related authored reply.
+  - The golden dataset for model-assisted judgements holds three seed examples, not expert labels.
+
+## Milestone 7: hardening and review
+
+- **Done:** security headers; input validation on every mutation; audit events; axe checks with
+  no serious or critical violations on landing, sign-in, dashboards, people, studio, learner home
+  and workbench; reduced-motion
+  support; keyboard shortcuts; production build verified.
+- **Not done:** usability testing with real users; a full manual screen-reader pass; load testing;
+  deployment (no hosting target has been chosen); dark theme (a deliberate omission, see
+  DESIGN.md).
+
+## Next recommended engineering action
+
+In order:
+
+1. **Exercise the live model path.** Add a DeepSeek key, play each flagship once, read the
+   traces in `/ops`, and run `pnpm eval:prompts` against the live model. Fix what it finds in
+   `ai/coworker.ts` and bump `COWORKER_PROMPT_VERSION`.
+2. **Add row-level security** as a second tenancy layer, with a test that a query without the
+   organization setting returns nothing.
+3. **Build the visual scenario editor** for artifacts and the rubric, so authors do not need the
+   JSON tab. The schema and validation are already the hard part.
+4. **Add the trace and memory purge job** and an in-product learner erasure action.
+5. **Author the next scenarios**, prioritising a cross-functional one that reuses INC-2291
+   (reporting exports) across Product, Customer Success and Engineering.

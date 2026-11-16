@@ -1,0 +1,78 @@
+import { asc, eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { coworkerReply } from "@/server/ai/coworker";
+import { AuthError } from "@/server/auth/permissions";
+import { allow } from "@/server/auth/ratelimit";
+import { requireActorApi } from "@/server/auth/session";
+import { getDb, schema } from "@/server/db/client";
+import { newId } from "@/server/ids";
+import { matchTopics, type RunState } from "@/server/sim/engine";
+import { CommandError, dispatch, getOwnRun, loadDefinition } from "@/server/sim/service";
+import { toLearnerView } from "@/server/sim/view";
+
+const body = z.object({ commandId: z.string().min(8).max(64), text: z.string().trim().min(1).max(2000) });
+
+/**
+ * Coworker chat. Streams newline-delimited JSON:
+ *   {type:"meta", mode, provider}  {type:"delta", text}  {type:"final", cites, proposal, view}
+ * The learner's message is recorded as a simulation event before any model is called, so the
+ * assessment never depends on what the model said.
+ */
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  try {
+    const actor = await requireActorApi();
+    const { id } = await ctx.params;
+    if (!(await allow(`chat:${actor.userId}`, 30, 60))) return NextResponse.json({ error: "Too many messages. Wait a moment and try again." }, { status: 429 });
+    const parsed = body.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: "Write a message of up to 2,000 characters." }, { status: 400 });
+
+    const db = await getDb();
+    const run = await getOwnRun(actor, id);
+    const { text, commandId } = parsed.data;
+
+    const def = await loadDefinition(db, run.scenarioVersionId, actor.orgId);
+    const topicIds = matchTopics(def, text);
+    // The state before the question decides whether the coworker concedes a point.
+    const stateBefore = run.state as RunState;
+    // Every message is one recorded event, including ones that match no authored topic.
+    const asked = await dispatch(actor, id, { type: "ask", topics: topicIds }, commandId);
+    if (asked.duplicate) return NextResponse.json({ error: "That message was already sent." }, { status: 409 });
+    const stateAfter = asked.run.state as RunState;
+
+    const prior = await db.select().from(schema.chatMessages).where(eq(schema.chatMessages.runId, id)).orderBy(asc(schema.chatMessages.createdAt));
+    await db.insert(schema.chatMessages).values({ id: newId("msg"), runId: id, orgId: actor.orgId, role: "user", text, meta: {} });
+    const history = [{ role: "assistant" as const, text: def.coworker.opening }, ...prior.map((m) => ({ role: m.role, text: m.text })), { role: "user" as const, text }];
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (o: unknown) => controller.enqueue(encoder.encode(JSON.stringify(o) + "\n"));
+        let full = "";
+        try {
+          const gen = coworkerReply({ def, state: stateBefore, history, userText: text, topicIds, trace: { traceId: run.traceId, orgId: actor.orgId, runId: id, scenarioId: run.scenarioId }, signal: req.signal });
+          let step = await gen.next();
+          while (!step.done) {
+            full += step.value.delta;
+            send({ type: "delta", text: step.value.delta });
+            step = await gen.next();
+          }
+          const reply = step.value;
+          await db.insert(schema.chatMessages).values({ id: newId("msg"), runId: id, orgId: actor.orgId, role: "assistant", text: full, meta: { mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal } });
+          send({ type: "final", mode: reply.mode, provider: reply.provider, cites: reply.cites, proposal: reply.proposal, view: toLearnerView(def, stateAfter) });
+        } catch {
+          if (full) await db.insert(schema.chatMessages).values({ id: newId("msg"), runId: id, orgId: actor.orgId, role: "assistant", text: full, meta: { mode: "interrupted" } }).catch(() => {});
+          if (!req.signal.aborted) send({ type: "error", message: "The reply was interrupted. Your question was recorded; ask again to continue." });
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
+  } catch (e) {
+    if (e instanceof AuthError) return NextResponse.json({ error: e.message }, { status: e.status });
+    if (e instanceof CommandError) return NextResponse.json({ error: e.message }, { status: 409 });
+    console.error(JSON.stringify({ level: "error", msg: "chat_failed", error: String(e) }));
+    return NextResponse.json({ error: "Something went wrong on our side. Try again." }, { status: 500 });
+  }
+}
