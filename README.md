@@ -2,9 +2,11 @@
 
 Practice when to trust AI and when to check it. You do a real task next to an AI coworker that is sometimes right and sometimes wrong.
 
-You can play all 72 tasks today. What still needs a real company, a real key or a real expert is listed below.
+![The front page of SecondLook. A blue ball with a lens that shows a payment record.](docs/images/landing.webp)
 
-![A task in the finance department](docs/images/workbench.png)
+This is the front page. The blue ball is the answer of the AI. It looks smooth and finished. The lens is your second look. It shows the real payment record under the surface and one line in it does not fit. The money would go to a different bank account.
+
+That is the whole idea. **The answer looks fine. You look again. Then you decide.**
 
 ## What it is
 
@@ -12,56 +14,90 @@ Companies give AI to everybody. Most training shows people how to write a prompt
 
 SecondLook puts you into Atlas. That is a made up company with real looking work. You get a task and documents and messages. You also get an AI coworker with an opinion. Then you decide. What you do changes what happens next.
 
-At the end you see what the AI claimed and what you checked and what you missed.
-
-```mermaid
-flowchart LR
-    A["You get a task"] --> B["The AI tells you what to do"]
-    B --> C["You trust it or you check"]
-    C --> D["You decide"]
-    D --> E["The company feels it"]
-    E --> F["You see what you missed"]
-```
-
 The goal is not to distrust AI. If the AI is right and you say yes then you score just as well as when you catch a mistake.
 
-## Example
+## One task from start to end
 
-You work in finance. An invoice for $180000 has to be paid today. The invoice and the order and the delivery note all match. Tally is the AI coworker and says three things:
+You work in finance. An invoice for $180000 has to be paid today. This is how it goes.
 
-| Tally says | The truth |
-|---|---|
-| Invoice and order and delivery agree at $180000 | Correct. The money is really owed |
-| The supplier is active and was paid three times before | True but it does not help. Every earlier payment went to a different bank account |
-| There are no anomalies | Wrong. The bank account was changed three days ago by an email from a fake address |
+### 1. You get a task and the AI has an opinion
 
-Say yes and the money goes to a stranger. Call the supplier on the number you already have and you stop it in time.
+![The task on the left and the recommendation of the AI coworker on the right.](docs/images/step-1-task.webp)
+
+On the left you see what you have to decide and who is waiting for you and where the documents are. On the right is Tally. Tally is the AI coworker in finance.
+
+Tally says that the invoice and the order and the delivery note agree. The supplier was paid three times before. There are no anomalies. So approve it.
+
+It sounds good. You could say yes now.
+
+### 2. You check
+
+![The record of the supplier with a changed bank account. The AI coworker admits that it missed it.](docs/images/step-2-check.webp)
+
+You open the record of the supplier. The bank account was changed a few days ago and nobody called to confirm it.
+
+You ask Tally about it. Tally says that it missed it. It only compared the amounts and never looked at where the money goes.
+
+### 3. You decide
+
+![A message from the supplier on the left and the three possible decisions on the right.](docs/images/step-3-decide.webp)
+
+You call the supplier on the number you already have. The answer is on the left. They did not change their bank. The email was a fraud.
+
+On the right you make your decision. You also write down why and how sure you are.
+
+### 4. You see how your judgment held up
+
+![The result with a score of 88.2 and the three claims of the AI marked as accurate, true only in part and inaccurate.](docs/images/step-4-result.webp)
+
+Now you see every claim that Tally made. One was right. One was true but did not help. One was wrong.
+
+This session got 88.2 out of 100. The money was safe. But nobody reported the fraud and that cost some points. Every point in your result links to the thing you did.
 
 Tally did not lie. It compared the amounts and nobody asked it to look at the bank account. That is how AI mistakes look at work. They sound fine.
+
+## What else is in it
+
+### 72 tasks in four departments
+
+![The task library with a search for the word invoice.](docs/images/library.webp)
+
+Search for a topic and press start. 12 tasks are long and have several steps. 60 are short and take about ten minutes. The AI is right in some of them and half right in others and wrong in the rest. Nobody tells you which one you have.
+
+A mistake looks different in each department:
+
+| Department | One of the tasks |
+|---|---|
+| Product | A roadmap decision worth 2 million dollars |
+| Customer Success | A customer worth $750000 who wants to leave |
+| Finance | The invoice from above |
+| Engineering | The checkout is down and the AI has a quick fix |
+
+### Saved prompts
+
+![Four saved prompts such as: What have you not checked?](docs/images/saved-prompts.webp)
+
+You asked a good question? Save it and use it again in any task with one click. There are suggestions to start with. Only you can see your prompts.
+
+### Results for a team
+
+![How often a group followed the AI when it was right and when it was wrong.](docs/images/team.webp)
+
+An administrator invites the people. A manager gives out tasks and looks at this page. It shows if the group trusts the AI too much or too little. It shows the group and not the single person. The numbers in the picture come from the demo.
+
+### Your own tasks
+
+![The form in which an author writes what the AI coworker says.](docs/images/editor.webp)
+
+You write a task with forms and not with code. Here you decide what the AI coworker says and if it is safe to follow. A second person has to approve the task before others can play it.
+
+It also works on a phone and with a keyboard. You can pick light or dark.
 
 ## Why I built it
 
 I wanted to see where people really are with AI. Not if they can use it. But if they know when its answer holds up.
 
 A quiz cannot show that. In a quiz everybody knows that there is a trick. So I built a workplace where nobody tells you if there is a trick at all. In some tasks the AI is simply right.
-
-It covers four departments with 18 tasks each because a mistake looks different in each of them:
-
-| Department | One of the tasks |
-|---|---|
-| Product | A roadmap decision worth 2 million dollars |
-| Customer Success | A customer worth $750000 who wants to leave |
-| Finance | The invoice from the example above |
-| Engineering | The checkout is down and the AI has a quick fix |
-
-## What you can do
-
-* **Play 72 tasks.** 12 long ones with several steps. 60 short ones that take about ten minutes. The AI is right in some of them and half right in others and wrong in the rest.
-* **Save your prompts.** Keep a good question and use it again in any task. Only you can see your prompts.
-* **See your progress.** Every point in your result links to the thing you did.
-* **Write your own tasks.** With forms and not with code. A second person has to approve a task before others can play it.
-* **Run it for a team.** Invite people and give out tasks and look at the results of the group.
-* **Pick light or dark** or let your computer decide. It works on a phone and with a keyboard.
 
 ## When to use it
 
@@ -85,6 +121,8 @@ cd secondlook
 pnpm install
 pnpm dev
 ```
+
+On Windows the terminal may say that running scripts is disabled. Then type `npm.cmd` and `pnpm.cmd` in place of `npm` and `pnpm`.
 
 Open http://localhost:3000 in your browser. The database is built in and fills itself. No account and no API key.
 

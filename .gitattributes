@@ -1,4 +1,5 @@
 # One line-ending convention on every platform, so formatting checks agree.
 * text=auto eol=lf
 *.png binary
+*.webp binary
 *.ico binary
