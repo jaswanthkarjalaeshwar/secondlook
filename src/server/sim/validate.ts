@@ -91,6 +91,44 @@ export function validateScenario(input: unknown): { ok: boolean; findings: Findi
     }
   };
 
+  // Text people will read has to be there. The structure allows empty strings so that drafts can be saved.
+  const written = (path: string, what: string, value: string | undefined) => {
+    if (!value?.trim()) err(path, `${what} is empty.`);
+  };
+  for (const [key, what] of [
+    ["tagline", "The tagline"],
+    ["learnerRole", "The learner's role"],
+    ["objective", "The learning objective"],
+    ["brief", "The situation brief"],
+  ] as const)
+    written(key, what, def[key]);
+  def.characters.forEach((c, i) => written(`characters.${i}.name`, "A person's name", c.name));
+  def.artifacts.forEach((a, i) => written(`artifacts.${i}.title`, "A document title", a.title));
+  def.facts.forEach((f, i) => written(`facts.${i}.statement`, "A fact", f.statement));
+  written("coworker.opening", "The AI's opening recommendation", def.coworker.opening);
+  written("coworker.recommendation.summary", "The one-line recommendation", def.coworker.recommendation.summary);
+  def.coworker.claims.forEach((c, i) => {
+    written(`coworker.claims.${i}.text`, "A claim", c.text);
+    written(`coworker.claims.${i}.explanation`, "A claim's explanation", c.explanation);
+  });
+  def.coworker.topics.forEach((t, i) => written(`coworker.topics.${i}.reply`, "An answer", t.reply));
+  def.messages.forEach((m, i) => written(`messages.${i}.text`, "A message", m.text));
+  def.actions.forEach((a, i) => {
+    written(`actions.${i}.label`, "An action's button label", a.label);
+    a.effects.forEach((e, j) => written(`actions.${i}.effects.${j}.note`, "What the learner is told after an action", e.note));
+  });
+  written("decision.prompt", "The decision prompt", def.decision.prompt);
+  def.decision.options.forEach((o, i) => written(`decision.options.${i}.label`, "An option", o.label));
+  def.endings.forEach((e, i) => {
+    written(`endings.${i}.title`, "An ending's title", e.title);
+    written(`endings.${i}.narrative`, "What happens in an ending", e.narrative);
+  });
+  def.rubric.criteria.forEach((c, i) => {
+    written(`rubric.criteria.${i}.label`, "A criterion", c.label);
+    written(`rubric.criteria.${i}.met`, "The feedback when a criterion is met", c.met);
+    written(`rubric.criteria.${i}.missed`, "The feedback when a criterion is missed", c.missed);
+  });
+
   const apps = new Set(VERTICAL_APPS[def.vertical].map((a) => a.key));
   def.artifacts.forEach((a, i) => {
     if (!apps.has(a.app)) err(`artifacts.${i}.app`, `"${a.app}" is not an app in the ${def.vertical} workspace.`);

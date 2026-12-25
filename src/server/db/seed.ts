@@ -298,7 +298,13 @@ async function insertRun(
   return runId;
 }
 
-async function seedScenarios(db: Db, orgId: string, authorId: string, reviewerId: string, keys?: string[]) {
+/** Publishes the authored scenarios for one organization. Every one is validated first. */
+export async function installScenarios(
+  db: Db,
+  orgId: string,
+  by: { authorId: string; reviewerId: string; keys?: string[]; reviewNote?: string; publishedAt?: Date },
+): Promise<{ id: string; versionId: string; def: Scenario }[]> {
+  const { authorId, reviewerId, keys } = by;
   const out: { id: string; versionId: string; def: Scenario }[] = [];
   for (const input of SEED_SCENARIOS.filter((x) => !keys || keys.includes(x.key))) {
     const result = validateScenario(input);
@@ -319,8 +325,8 @@ async function seedScenarios(db: Db, orgId: string, authorId: string, reviewerId
       changeNote: "Initial version.",
       createdBy: authorId,
       reviewedBy: reviewerId,
-      reviewNote: "Ground truth and rubric reviewed against source artifacts.",
-      publishedAt: new Date(Date.now() - 70 * DAY),
+      reviewNote: by.reviewNote ?? "Ground truth and rubric reviewed against source artifacts.",
+      publishedAt: by.publishedAt ?? new Date(Date.now() - 70 * DAY),
     });
     out.push({ id, versionId, def });
   }
@@ -356,7 +362,7 @@ async function seedAtlas(db: Db) {
   await user("Morgan Ellis", "Head of Learning and Enablement", { roles: [["org_admin"]] });
   const authorId = await user("Nadia Rahman", "Learning Designer", { roles: [["content_author"]] });
   const reviewerId = await user("Victor Hale", "Risk and Compliance Reviewer", { roles: [["content_reviewer"]] });
-  const scenarios = await seedScenarios(db, orgId, authorId, reviewerId);
+  const scenarios = await installScenarios(db, orgId, { authorId, reviewerId });
 
   let n = 0;
   for (const vertical of VERTICALS) {
@@ -486,7 +492,7 @@ async function seedAtlas(db: Db) {
     onboardedAt: new Date(),
   });
   await db.insert(s.roleGrants).values({ id: newId("grt"), orgId: other, userId: bLearner, roleId: "role_learner" });
-  await seedScenarios(db, other, bAdmin, bAdmin, ["pm-onboarding-experiment"]);
+  await installScenarios(db, other, { authorId: bAdmin, reviewerId: bAdmin, keys: ["pm-onboarding-experiment"] });
 }
 
 export function demoSeedEnabled(): boolean {

@@ -149,6 +149,52 @@ export const sessions = pgTable("sessions", {
   createdAt: createdAt(),
 });
 
+/**
+ * A one-time link an administrator hands to one person, for a first sign-in or a new password.
+ * There is no mail service, so the administrator passes it on through a channel they already trust.
+ */
+export const accountLinks = pgTable(
+  "account_links",
+  {
+    /** SHA-256 of the token in the link; the token itself is shown once and never stored. */
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    purpose: text("purpose").$type<"invite" | "reset">().notNull(),
+    createdBy: text("created_by").references(() => users.id),
+    expiresAt: ts("expires_at").notNull(),
+    usedAt: ts("used_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("account_links_user").on(t.userId), check("account_links_purpose", sql`${t.purpose} in ('invite', 'reset')`)],
+);
+
+/** Questions a person keeps to ask an AI coworker again. Private to that person. */
+export const savedPrompts = pgTable(
+  "saved_prompts",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organizations.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    uses: integer("uses").notNull().default(0),
+    lastUsedAt: ts("last_used_at"),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("saved_prompts_owner").on(t.orgId, t.userId), check("saved_prompts_uses", sql`${t.uses} >= 0`)],
+);
+
 /** The competencies a rubric criterion may assess. Reporting groups by these names. */
 export const competencies = pgTable("competencies", {
   name: text("name").primaryKey(),

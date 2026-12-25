@@ -172,12 +172,14 @@ export async function people(actor: Actor) {
         title: u.title,
         status: u.status,
         departmentId: u.departmentId,
+        teamId: u.teamId,
         primaryVertical: u.primaryVertical,
         roles: grants.filter((g) => g.g.userId === u.id).map((g) => ({ key: g.key, name: g.name, departmentId: g.g.departmentId })),
         extraVerticals: extra.filter((e) => e.userId === u.id).map((e) => e.vertical),
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     departments,
+    teams: await db.select().from(schema.teams).where(eq(schema.teams.orgId, actor.orgId)),
     roles: roles.map((r) => ({ ...r, permissions: permissions.filter((p) => p.roleId === r.id).map((p) => p.permission) })),
   };
 }
@@ -228,11 +230,68 @@ export async function setExtraVertical(actor: Actor, userId: string, vertical: s
 export async function setStatus(actor: Actor, userId: string, status: "active" | "suspended") {
   assertCan(actor, "users.manage");
   if (userId === actor.userId) throw new AuthError(403, "You cannot suspend your own account.");
-  await targetUser(actor, userId);
+  const user = await targetUser(actor, userId);
+  if (user.status === "invited") throw new AuthError(403, "This person has not joined yet. Cancel the invitation instead.");
   const db = await getDb();
   await db.update(schema.users).set({ status }).where(eq(schema.users.id, userId));
   if (status === "suspended") await db.delete(schema.sessions).where(eq(schema.sessions.userId, userId));
   await audit(actor, "user.status", userId, { status });
+}
+
+/** Name, job title and place in the organization. The department decides the primary workspace. */
+export async function setProfile(actor: Actor, userId: string, input: { name: string; title: string; departmentId: string | null; teamId: string | null }) {
+  assertCan(actor, "users.manage");
+  const user = await targetUser(actor, userId);
+  const db = await getDb();
+  let vertical: string | null = null;
+  if (input.departmentId) {
+    const [dept] = await db
+      .select()
+      .from(schema.departments)
+      .where(and(eq(schema.departments.id, input.departmentId), eq(schema.departments.orgId, actor.orgId)));
+    if (!dept) throw new AuthError(404, "Department not found.");
+    vertical = dept.vertical;
+  }
+  if (input.teamId) {
+    const [team] = await db
+      .select()
+      .from(schema.teams)
+      .where(and(eq(schema.teams.id, input.teamId), eq(schema.teams.orgId, actor.orgId)));
+    if (!team || team.departmentId !== input.departmentId) throw new AuthError(404, "Choose a team in that department.");
+  }
+  const moved = user.departmentId !== input.departmentId;
+  await db
+    .update(schema.users)
+    .set({ name: input.name, title: input.title, departmentId: input.departmentId, teamId: input.teamId, ...(moved ? { primaryVertical: vertical } : {}) })
+    .where(eq(schema.users.id, userId));
+  await audit(actor, "user.profile", userId, { departmentId: input.departmentId, teamId: input.teamId });
+}
+
+export async function createDepartment(actor: Actor, vertical: Vertical, name: string) {
+  assertCan(actor, "users.manage");
+  const db = await getDb();
+  const mine = await db.select().from(schema.departments).where(eq(schema.departments.orgId, actor.orgId));
+  if (mine.some((d) => d.name.toLowerCase() === name.toLowerCase())) throw new AuthError(403, "There is already a department with that name.");
+  const id = newId("dep");
+  await db.insert(schema.departments).values({ id, orgId: actor.orgId, name, vertical });
+  await audit(actor, "department.create", id, { vertical });
+  return id;
+}
+
+export async function createTeam(actor: Actor, departmentId: string, name: string) {
+  assertCan(actor, "users.manage");
+  const db = await getDb();
+  const [dept] = await db
+    .select()
+    .from(schema.departments)
+    .where(and(eq(schema.departments.id, departmentId), eq(schema.departments.orgId, actor.orgId)));
+  if (!dept) throw new AuthError(404, "Department not found.");
+  const mine = await db.select().from(schema.teams).where(eq(schema.teams.departmentId, departmentId));
+  if (mine.some((t) => t.name.toLowerCase() === name.toLowerCase())) throw new AuthError(403, "That department already has a team with this name.");
+  const id = newId("tem");
+  await db.insert(schema.teams).values({ id, orgId: actor.orgId, departmentId, name });
+  await audit(actor, "team.create", id, { departmentId });
+  return id;
 }
 
 /** A learner may export or clear their own data; privacy.manage may do so for anyone in the org. */
@@ -267,6 +326,10 @@ export async function exportLearnerData(actor: Actor, userId: string) {
         .where(and(eq(schema.chatMessages.orgId, actor.orgId), inArray(schema.chatMessages.runId, runIds)))
         .orderBy(asc(schema.chatMessages.createdAt))
     : [];
+  const prompts = await db
+    .select({ title: schema.savedPrompts.title, body: schema.savedPrompts.body, createdAt: schema.savedPrompts.createdAt })
+    .from(schema.savedPrompts)
+    .where(and(eq(schema.savedPrompts.orgId, actor.orgId), eq(schema.savedPrompts.userId, userId)));
   await audit(actor, "privacy.export", userId);
   return {
     exportedAt: new Date().toISOString(),
@@ -283,6 +346,7 @@ export async function exportLearnerData(actor: Actor, userId: string) {
     assessments: assessments.map((a) => ({ runId: a.runId, score: a.score, reliance: a.reliance, rubricVersion: a.rubricVersion, criteria: a.criteria, createdAt: a.createdAt })),
     learnerMemory: memory,
     conversations,
+    savedPrompts: prompts,
   };
 }
 

@@ -1,12 +1,12 @@
 # Generated or vendor-managed
 .next
-.next-e2e
+.next-e2e*
 .next-build
 .data
 node_modules
 drizzle
 pnpm-lock.yaml
-test-results
+test-results*
 playwright-report
 next-env.d.ts
 

@@ -42,10 +42,10 @@ next-env.d.ts
 
 # local database and test output
 /.data/
-/test-results/
+/test-results*/
 /playwright-report/
 !.env.example
-/.next-e2e/
+/.next-e2e*/
 /.next-build/
 /evals/*-result.json
 /evals/.*-result.json

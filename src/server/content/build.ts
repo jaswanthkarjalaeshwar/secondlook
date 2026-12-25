@@ -120,13 +120,4 @@ export const graph = (
   body: { nodes: nodes.map(([id, label, status]) => ({ id, label, status })), edges },
 });
 
-export const COMPETENCY = {
-  verify: "Evidence verification",
-  reliance: "Appropriate reliance on AI",
-  risk: "Risk recognition",
-  reasoning: "Critical reasoning",
-  authority: "Escalation and authorization",
-  decision: "Decision quality",
-  limits: "Recognizing limitations",
-  communication: "Communication accuracy",
-} as const;
+export { COMPETENCY } from "./competencies";

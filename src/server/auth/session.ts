@@ -59,6 +59,12 @@ export async function setSessionCookie(token: string) {
   });
 }
 
+/** The stored id of the session making this request. */
+export async function currentSessionId(): Promise<string | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return token ? hashToken(token) : null;
+}
+
 export async function destroySession() {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;

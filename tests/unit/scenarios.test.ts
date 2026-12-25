@@ -53,6 +53,15 @@ describe("validateScenario", () => {
     expect(validateScenario(s).ok).toBe(false);
   });
 
+  it("rejects text that was left empty, by the path of the field to fill in", () => {
+    const s = base();
+    s.actions[0].label = " ";
+    s.endings[0].narrative = "";
+    s.rubric.criteria[1].missed = "";
+    const paths = validateScenario(s).findings.map((f) => f.path);
+    expect(paths).toEqual(expect.arrayContaining(["actions.0.label", "endings.0.narrative", "rubric.criteria.1.missed"]));
+  });
+
   it("rejects structurally invalid input", () => {
     expect(validateScenario({ title: "nope" }).ok).toBe(false);
   });
