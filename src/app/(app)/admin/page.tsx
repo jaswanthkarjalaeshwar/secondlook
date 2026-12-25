@@ -28,7 +28,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader
         title="Organization"
-        description="The training programme across every department. Each figure states what it counts, out of what, and over which period."
+        description="The training program across every department. Each figure states what it counts, out of what, and over which period."
         actions={
           <>
             <Link href="/manager" className="btn btn-secondary">

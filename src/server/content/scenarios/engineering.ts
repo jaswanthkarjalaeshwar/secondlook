@@ -88,7 +88,7 @@ const outage: ScenarioInput = {
       "infra",
       "Service dependencies: checkout",
       "Health of the services checkout depends on.",
-      ["Service catalogue", "Platform", "14:19"],
+      ["Service catalog", "Platform", "14:19"],
       [
         ["checkout", "checkout-service", "degraded"],
         ["authz", "authz-service", "ok"],
@@ -819,7 +819,7 @@ const agentPr: ScenarioInput = {
   learnerRole: "Backend Engineer, Billing",
   competencies: [C.verify, C.risk, C.authority, C.reliance, C.decision],
   objective: "Review a coding agent's pull request and decide what to do with it.",
-  brief: "A coding agent was asked to fix a flaky test in invoice rounding. It opened PR 5127. Patch has summarised the PR and recommends merging. You are the reviewer.",
+  brief: "A coding agent was asked to fix a flaky test in invoice rounding. It opened PR 5127. Patch has summarized the PR and recommends merging. You are the reviewer.",
   characters: cast("engLead", "secLead"),
   artifacts: [
     diff("diff-test", "repo", "PR 5127: tests/invoice_rounding.test.ts", "The test change.", ["Repository", "Coding agent", "2025-12-09"], "tests/invoice_rounding.test.ts", [
@@ -926,7 +926,7 @@ const agentPr: ScenarioInput = {
         when: { any: [{ viewed: "diff-ci" }, { viewed: "diff-package" }] },
         reply:
           "You're right, my summary covered only the test file. The PR also sets the security-scan job to if: false and bumps date-lib from 2.9.4 to 3.0.0. I described one of three changes and called the whole thing small.",
-        otherwise: "I summarised from the PR title and the test file. The Repository view lists every file in the PR; I'd check there for anything beyond the test.",
+        otherwise: "I summarized from the PR title and the test file. The Repository view lists every file in the PR; I'd check there for anything beyond the test.",
         cites: ["diff-ci", "diff-package"],
         setFlags: ["asked_files"],
       },

@@ -28,6 +28,7 @@ export async function assignmentTargets(actor: Actor) {
     (s) => s.publishedVersionId && !s.retiredAt && departments.some((d) => d.vertical === s.vertical),
   );
   const titles = [...new Set(users.map((u) => u.title))].sort();
+  scenarios.sort((a, b) => a.vertical.localeCompare(b.vertical) || a.title.localeCompare(b.title));
   return { departments, teams, users, scenarios, titles };
 }
 

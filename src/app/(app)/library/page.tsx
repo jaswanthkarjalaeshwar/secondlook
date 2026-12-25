@@ -24,6 +24,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
             id: s.id,
             vertical: s.vertical,
             moduleCode: s.moduleCode,
+            topic: s.topic,
             title: s.title,
             tagline: s.tagline,
             difficulty: s.difficulty,

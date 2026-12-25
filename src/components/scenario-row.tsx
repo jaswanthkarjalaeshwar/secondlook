@@ -6,6 +6,7 @@ export type ScenarioCardData = {
   id: string;
   vertical: string;
   moduleCode: string;
+  topic: string;
   title: string;
   tagline: string;
   difficulty: string;
@@ -50,7 +51,7 @@ export function ScenarioRow({
               <Dot />
             </>
           ) : null}
-          <span className="num">{s.moduleCode}</span>
+          <span>{s.topic}</span>
           <Dot />
           <span>{s.estimatedMinutes} minutes</span>
           <Dot />

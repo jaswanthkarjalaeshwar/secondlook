@@ -24,6 +24,7 @@ export const ATLAS = {
   },
   incidents: {
     reporting: { id: "INC-2291", title: "Scheduled report exports delayed or failing", service: "report-exporter" },
+    exportsDown: { id: "INC-2317", title: "Report exports down for nine hours on 3 December", service: "report-exporter" },
     checkout: { id: "INC-2304", title: "Marketplace checkout errors after deploy", service: "checkout-service" },
   },
   suppliers: {

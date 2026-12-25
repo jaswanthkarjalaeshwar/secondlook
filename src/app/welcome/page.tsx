@@ -32,7 +32,7 @@ export default async function Welcome() {
             "Open the documents, question the AI, take the actions your role would take. Nothing is multiple choice until the final decision, and you explain that one.",
           ],
           ["The world responds", "What you do changes the simulated company. Consequences follow from your actions, not from a script that plays regardless."],
-          ["You see why", "Afterwards you get a replay of what you looked at, what the AI claimed, and how each part of your judgement held up."],
+          ["You see why", "Afterwards you get a replay of what you looked at, what the AI claimed, and how each part of your judgment held up."],
         ].map(([h, t], i) => (
           <li key={h} className="grid grid-cols-[28px_1fr] gap-4 py-5">
             <span className="num mt-0.5 flex size-7 items-center justify-center rounded-full bg-fill text-[14px] font-semibold text-white" aria-hidden="true">

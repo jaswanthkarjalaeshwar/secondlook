@@ -80,6 +80,7 @@ function GroupTable({ rows, noun, min }: { rows: GroupRow[]; noun: string; min: 
 
 /** Shared by the organization and department dashboards. Every figure states its basis. */
 export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scope: string; showDepartments: boolean }) {
+  const played = o.scenarios.filter((s) => s.attempts);
   const range = `last ${o.windowDays} days`;
   return (
     <div>
@@ -214,7 +215,7 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
         title="Scenarios"
         description={`How each scenario is performing, ${range}. The signal column flags scenarios that may be too easy or unfairly hard, which is a prompt to review the content, not the learners.`}
       >
-        {o.scenarios.length ? (
+        {played.length ? (
           <div className="panel overflow-x-auto">
             <table className="table-base">
               <thead>
@@ -237,7 +238,7 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
                 </tr>
               </thead>
               <tbody>
-                {o.scenarios.map((s) => (
+                {played.map((s) => (
                   <tr key={s.id}>
                     <th scope="row" className="!text-[14px] !font-semibold !text-ink !whitespace-normal">
                       {s.title}
@@ -259,8 +260,11 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
             </table>
           </div>
         ) : (
-          <Empty title="No scenarios in scope" />
+          <Empty title="No scenario has been played in this period" />
         )}
+        {played.length && played.length < o.scenarios.length ? (
+          <p className="mt-3 text-[13px] text-ink-3">{o.scenarios.length - played.length} more are published and were not played in this period.</p>
+        ) : null}
       </Section>
     </div>
   );

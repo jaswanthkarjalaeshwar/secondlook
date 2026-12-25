@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import { ASSESSMENT_ENGINE_VERSION, evaluate } from "../assessment/evaluate";
 import { PERMISSIONS, ROLE_DEFS } from "../auth/permissions";
 import { SEED_SCENARIOS } from "../content";
@@ -13,7 +13,7 @@ import * as s from "./schema";
 
 /**
  * Seeding has two layers.
- *   Reference data (roles, permissions, module catalogue): always present, in every environment.
+ *   Reference data (roles, permissions, module catalog): always present, in every environment.
  *   Atlas demo organization: seeded only outside production, or when SEED_DEMO=1 is set on purpose.
  *
  * Demo history is produced by playing real commands through the simulation engine with scripted
@@ -57,7 +57,11 @@ async function seedReference(db: Db) {
     await db.insert(s.roles).values({ id, key: r.key, name: r.name, description: r.description }).onConflictDoNothing();
     for (const permission of r.permissions) await db.insert(s.rolePermissions).values({ roleId: id, permission }).onConflictDoNothing();
   }
-  await db.insert(s.modules).values(MODULES).onConflictDoNothing();
+  // Codes are stable; titles and summaries follow this release.
+  await db
+    .insert(s.modules)
+    .values(MODULES)
+    .onConflictDoUpdate({ target: s.modules.code, set: { title: sql`excluded.title`, summary: sql`excluded.summary` } });
 }
 
 const TEAMS: Record<Vertical, [string, string]> = {

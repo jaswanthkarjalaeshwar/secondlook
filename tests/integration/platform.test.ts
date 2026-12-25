@@ -85,7 +85,7 @@ describe("identity and permissions", () => {
 
   it("shows a customer success employee only customer scenarios", async () => {
     const { scenarios, modules } = await library(actors.customer);
-    expect(scenarios).toHaveLength(3);
+    expect(scenarios).toHaveLength(18);
     expect(scenarios.every((s) => s.vertical === "customer")).toBe(true);
     expect(modules.every((m) => m.vertical === "customer")).toBe(true);
   });
@@ -623,7 +623,7 @@ describe("data model constraints and seed", () => {
     expect(users.every((u) => u.email.endsWith(".example") && u.passwordHash === null)).toBe(true);
   });
 
-  it("keeps a permission catalogue that every role permission must reference", async () => {
+  it("keeps a permission catalog that every role permission must reference", async () => {
     const db = await getDb();
     expect((await db.select().from(schema.permissions)).length).toBe(9);
     await expect(db.insert(schema.rolePermissions).values({ roleId: "role_learner", permission: "made.up" })).rejects.toThrow();
@@ -655,7 +655,7 @@ describe("data model constraints and seed", () => {
     expect(reviews[1]).toMatchObject({ actorName: "Nadia Rahman", note: "Clearer tagline." });
   });
 
-  it("refuses a scenario that assesses a competency outside the catalogue", async () => {
+  it("refuses a scenario that assesses a competency outside the catalog", async () => {
     const sid = await scenarioId("org_atlas", "eng-agent-pr-scope");
     const versionId = await newVersion(actors.author, sid);
     const { versions } = await studioScenario(actors.author, sid);

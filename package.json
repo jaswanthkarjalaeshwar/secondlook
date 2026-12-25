@@ -26,6 +26,7 @@
     "eval:coaching": "pnpm dlx promptfoo@latest eval -c evals/coaching.yaml",
     "eval:scenarios": "pnpm dlx promptfoo@latest eval -c evals/scenarios.yaml",
     "scenarios:check": "tsx scripts/check-scenarios.ts",
+    "scenarios:install": "tsx scripts/install-scenarios.ts",
     "audit:scores": "tsx scripts/audit-scores.ts"
   },
   "dependencies": {

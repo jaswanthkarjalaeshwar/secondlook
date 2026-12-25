@@ -183,7 +183,7 @@ test("5. a manager assigns a scenario and 6. the administrator sees persisted co
   await signInAs(page, "Gregor Voss");
   await expect(page).toHaveURL(/\/manager/);
   await expect(page.getByText("Synthetic demonstration data")).toBeVisible();
-  await page.getByLabel("Scenario").selectOption({ label: "The Board Pack Growth Figure (Finance)" });
+  await page.getByLabel("Scenario").selectOption({ label: "The Board Pack Growth Figure" });
   await page.getByLabel("Assign by").selectOption("user");
   await page.getByLabel("Who").selectOption({ label: "Priya Nair, Accounts Payable Analyst" });
   await page.getByRole("button", { name: "Assign", exact: true }).click();

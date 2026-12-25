@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Every colour is one light-dark() pair, so an appearance is a change of `color-scheme` and
+ * Every color is one light-dark() pair, so an appearance is a change of `color-scheme` and
  * nothing else. "Automatic" follows the system; a choice in Settings pins it on <html>.
  */
 :root {
@@ -430,7 +430,7 @@ a {
     background: var(--line);
   }
 
-  /* One of a few choices, always visible. Works for buttons, links and labelled radios. */
+  /* One of a few choices, always visible. Works for buttons, links and labeled radios. */
   .segmented {
     position: relative;
     display: inline-flex;

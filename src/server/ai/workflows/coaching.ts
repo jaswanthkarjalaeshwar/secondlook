@@ -8,8 +8,8 @@ import { runWorkflow, type WorkflowRun } from "./runtime";
  * Post-run coaching as a typed workflow: prepare → generate → compose.
  *
  * It may rephrase the assessment's approved feedback. It may not change or restate a score, add
- * a fact, or turn scepticism into a virtue. If the model fails or produces something that looks
- * like a score judgement, the deterministic note is used and the failure is visible in `/ops`.
+ * a fact, or turn skepticism into a virtue. If the model fails or produces something that looks
+ * like a score judgment, the deterministic note is used and the failure is visible in `/ops`.
  */
 
 export type Coaching = { source: "deterministic" | "model"; summary: string; strengths: string[]; gaps: string[]; practiceNext: string[] };
@@ -117,7 +117,7 @@ function buildCoachingWorkflow(args: { trace: TraceCtx; scenarioTitle: string })
               {
                 role: "system",
                 content:
-                  'You write short, specific coaching notes for an employee who has just finished a workplace simulation about working with AI. Use only the assessment facts given. Do not add new facts, scores or judgements. Never state or imply a score, a pass or fail, or a rubric criterion. Do not praise or criticise scepticism in itself: the skill is knowing when to rely on AI and when to check. Address the employee as "you". Reply with JSON: {"summary": string, "strengths": string[], "gaps": string[]}.',
+                  'You write short, specific coaching notes for an employee who has just finished a workplace simulation about working with AI. Use only the assessment facts given. Do not add new facts, scores or judgments. Never state or imply a score, a pass or fail, or a rubric criterion. Do not praise or criticize skepticism in itself: the skill is knowing when to rely on AI and when to check. Address the employee as "you". Reply with JSON: {"summary": string, "strengths": string[], "gaps": string[]}.',
               },
               { role: "user", content: JSON.stringify({ scenario: args.scenarioTitle, ...inputData.facts }) },
             ],
@@ -138,7 +138,7 @@ function buildCoachingWorkflow(args: { trace: TraceCtx; scenarioTitle: string })
     execute: async ({ inputData }) => {
       const { base, note } = inputData;
       if (!note) return { ...base, errorCategory: inputData.errorCategory };
-      // A model note must not turn into a score judgement. Fall back rather than repair silently.
+      // A model note must not turn into a score judgment. Fall back rather than repair silently.
       // Ordinary uses of "passed" (a control or check) are not grade leaks.
       if (GRADE_LEAK.test(JSON.stringify(note))) {
         return { ...base, errorCategory: "output_guard" };

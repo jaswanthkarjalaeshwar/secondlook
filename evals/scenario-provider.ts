@@ -4,7 +4,7 @@
  * It runs the same publish-time validator the application uses, then returns a small summary so
  * Promptfoo can assert properties across the whole seed library: valid structure, reachable
  * endings, authoritative sources, a catch-all ending, and a spread of safe, conditional and
- * unsafe recommendations. This suite is separate from the agent behaviour suites.
+ * unsafe recommendations. This suite is separate from the agent behavior suites.
  */
 import { SEED_SCENARIOS } from "../src/server/content";
 import { scenarioSchema, VERTICALS } from "../src/server/sim/definition";

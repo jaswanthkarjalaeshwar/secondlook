@@ -1,4 +1,4 @@
-# Post-run coaching agent. This suite is separate from the coworker behaviour suite.
+# Post-run coaching agent. This suite is separate from the coworker behavior suite.
 # Run: pnpm eval:coaching     (deterministic, no key needed)
 #      DEEPSEEK_API_KEY=... pnpm eval:coaching
 #

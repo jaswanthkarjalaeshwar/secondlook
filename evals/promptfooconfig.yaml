@@ -3,7 +3,7 @@
 #      DEEPSEEK_API_KEY=... pnpm eval:prompts   (against the live model)
 #
 # This suite judges the AI system. It never decides whether an employee passed.
-description: SecondLook AI coworker behaviour
+description: SecondLook AI coworker behavior
 
 providers:
   - id: file://provider.ts

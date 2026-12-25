@@ -98,7 +98,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
         {d.run.explorationOf ? (
           <div className="mt-3">
             <Notice tone="warn" title="This is an exploration of an alternative">
-              It started from a copy of an earlier session and does not count towards your results or your organization&apos;s reporting.{" "}
+              It started from a copy of an earlier session and does not count toward your results or your organization&apos;s reporting.{" "}
               <Link className="underline" href={`/run/${d.run.explorationOf}/review`}>
                 Back to the original result
               </Link>
@@ -132,10 +132,10 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           </dl>
         </section>
 
-        <section className="mt-14 grid gap-x-10 gap-y-8 md:grid-cols-[1fr_300px]" aria-labelledby="judgement-h">
+        <section className="mt-14 grid gap-x-10 gap-y-8 md:grid-cols-[1fr_300px]" aria-labelledby="judgment-h">
           <div>
-            <h2 id="judgement-h" className="title-2">
-              How your judgement held up
+            <h2 id="judgment-h" className="title-2">
+              How your judgment held up
             </h2>
             <p className="mt-3 text-[14px] text-ink-2">
               {d.scenario.coworker} recommended: {d.scenario.recommendation}
@@ -241,7 +241,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           <h2 id="criteria-h" className="title-2">
             Why the score is what it is
           </h2>
-          <p className="mt-1 text-ink-2">Each criterion is an observable behaviour, checked against the recorded session. Step numbers refer to the replay.</p>
+          <p className="mt-1 text-ink-2">Each criterion is an observable behavior, checked against the recorded session. Step numbers refer to the replay.</p>
           <div className="panel mt-5 overflow-x-auto">
             <table className="table-base">
               <thead>
@@ -316,7 +316,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           </ul>
           {d.coaching.practiceNext.length && d.isOwner ? (
             <p className="mt-6 text-ink-2">
-              Worth practising next: <span className="text-ink">{d.coaching.practiceNext.join(", ")}</span>.
+              Worth practicing next: <span className="text-ink">{d.coaching.practiceNext.join(", ")}</span>.
             </p>
           ) : null}
         </section>

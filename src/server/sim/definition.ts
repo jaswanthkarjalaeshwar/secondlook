@@ -219,7 +219,7 @@ const criterionSchema = z.object({
   competency: z.string(),
   label: z.string(),
   weight: z.number().positive(),
-  /** Observable behaviour that satisfies the criterion. */
+  /** Observable behavior that satisfies the criterion. */
   when: conditionSchema,
   met: z.string(),
   missed: z.string(),

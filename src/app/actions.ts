@@ -359,7 +359,7 @@ export async function withdrawInvite(userId: string): Promise<ActionResult> {
   try {
     await cancelInvite(await requireActorApi(), z.string().max(64).parse(userId));
     revalidatePath("/people");
-    return { ok: true, message: "Invitation cancelled. Its link no longer works." };
+    return { ok: true, message: "Invitation canceled. Its link no longer works." };
   } catch (e) {
     return fail(e);
   }

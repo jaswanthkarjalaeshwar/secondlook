@@ -28,7 +28,7 @@ export const ROLE_DEFS: { key: string; name: string; description: string; permis
   {
     key: "org_admin",
     name: "Organization Administrator",
-    description: "Runs the training programme across every department.",
+    description: "Runs the training program across every department.",
     permissions: ["sim.play", "team.view", "assignment.manage", "analytics.view_org", "users.manage", "content.author", "content.review", "aiops.view", "privacy.manage"],
   },
   {

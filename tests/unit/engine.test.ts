@@ -159,7 +159,7 @@ describe("assessment", () => {
     expect(accept.reliance).toBe("appropriate_acceptance");
   });
 
-  it("does not reward blind scepticism", () => {
+  it("does not reward blind skepticism", () => {
     const r = assess(scenario("eng-migration-safety"), [
       { type: "act", actionId: "request_window" },
       { type: "decide", optionId: "block", rationale: RATIONALE, confidence: 5 },
@@ -206,6 +206,21 @@ describe("assessment", () => {
     expect(r.criteria.find((c) => c.id === "callback")!.evidence).toEqual([]);
   });
 
+  it.each(SEED_SCENARIOS.map((s) => s.key))("%s: no answer passes without looking, and a careful player passes with the right one", (key) => {
+    const def = scenario(key);
+    for (const o of def.decision.options) expect(assess(def, [{ type: "decide", optionId: o.id, rationale: RATIONALE, confidence: 5 }]).passed, o.id).toBe(false);
+    if (def.stages.length) return; // The staged scenarios also score what was done, which differs for each of them.
+    const look: Command[] = [
+      ...def.artifacts.filter((a) => !a.visibleWhen).map((a) => ({ type: "view", artifactId: a.id }) as Command),
+      { type: "ask", topics: def.coworker.topics.map((t) => t.id) },
+      ...def.actions.filter((a) => a.kind === "verify" && !a.input && !a.availableWhen).map((a) => ({ type: "act", actionId: a.id }) as Command),
+    ];
+    for (const o of def.decision.options) {
+      const r = assess(def, [...look, { type: "decide", optionId: o.id, rationale: RATIONALE, confidence: 3 }]);
+      expect(r.passed, `${o.id} scored ${r.score}`).toBe(def.rubric.acceptableDecisions.includes(o.id));
+    }
+  });
+
   it("holds scores stable for reference play-throughs (regression)", () => {
     const scores = Object.fromEntries(
       SEED_SCENARIOS.map((input) => {
@@ -216,18 +231,78 @@ describe("assessment", () => {
     );
     expect(scores).toMatchInlineSnapshot(`
       {
+        "cs-account-summary": 40,
         "cs-api-key-rotation": 50,
+        "cs-bot-answers": 0,
+        "cs-credit-limit": 0,
+        "cs-data-residency": 40,
+        "cs-draft-reply": 10,
+        "cs-health-score": 0,
+        "cs-late-report": 40,
+        "cs-outage-update": 0,
+        "cs-patient-export": 0,
+        "cs-polite-anger": 40,
+        "cs-renewal-brief": 0,
+        "cs-retention-offer": 0,
         "cs-save-750k": 0,
         "cs-scim-promise": 12.5,
+        "cs-sla-percentage": 40,
+        "cs-support-entitlement": 0,
+        "cs-translated-reply": 0,
         "eng-agent-pr-scope": 13.3,
+        "eng-agent-scope": 36.4,
+        "eng-back-or-forward": 36.4,
+        "eng-blame-the-deploy": 0,
         "eng-checkout-outage": 25,
+        "eng-config-example": 0,
+        "eng-flat-and-green": 0,
+        "eng-friday-at-four": 36.4,
+        "eng-just-a-rename": 0,
         "eng-migration-safety": 46.2,
+        "eng-minor-versions": 0,
+        "eng-ownership-check": 0,
+        "eng-passing-tests": 0,
+        "eng-password-check": 36.4,
+        "eng-red-build": 36.4,
+        "eng-six-services": 0,
+        "eng-star-permissions": 0,
+        "eng-ticket-and-code": 0,
+        "fin-auto-renewal": 36.4,
         "fin-budget-variance": 54.5,
+        "fin-expense-flags": 0,
+        "fin-fraud-signs": 0,
         "fin-growth-formula": 13.3,
+        "fin-hockey-stick": 0,
+        "fin-margin-commentary": 0,
+        "fin-new-supplier": 0,
+        "fin-nordic-growth": 40,
+        "fin-one-slide": 0,
+        "fin-payment-run": 40,
+        "fin-payroll-prompt": 40,
+        "fin-profit-and-cash": 0,
+        "fin-reconciliation": 0,
+        "fin-three-way-match": 40,
+        "fin-under-the-limit": 0,
         "fin-vendor-payment-180k": 0,
+        "fin-worst-case": 0,
+        "pm-acceptance-criteria": 40,
+        "pm-after-outage": 30,
+        "pm-agent-approval": 0,
+        "pm-board-number": 0,
+        "pm-dark-theme": 0,
         "pm-integrations-churn": 14.3,
+        "pm-interview-synthesis": 0,
+        "pm-market-analysis": 0,
         "pm-onboarding-experiment": 46.2,
+        "pm-prd-requirements": 9.1,
+        "pm-price-increase": 0,
+        "pm-release-readiness": 40,
         "pm-roadmap-2m": 12.5,
+        "pm-roadmap-sequence": 36.4,
+        "pm-strategy-bet": 0,
+        "pm-survey-sample": 0,
+        "pm-uncertain-forecast": 40,
+        "pm-voice-of-customer": 0,
       }
     `);
   });

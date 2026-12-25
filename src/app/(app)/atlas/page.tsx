@@ -44,6 +44,7 @@ const POLICIES: [name: string, owner: string, rule: string][] = [
 
 const ONGOING: [id: string, title: string, owner: string, status: string][] = [
   [ATLAS.incidents.reporting.id, ATLAS.incidents.reporting.title, "Site Reliability", "Fix in validation"],
+  [ATLAS.incidents.exportsDown.id, ATLAS.incidents.exportsDown.title, "Platform", "Resolved, fixes planned"],
   [ATLAS.incidents.checkout.id, ATLAS.incidents.checkout.title, "Platform", "Under investigation"],
   ["EXP-412", "Onboarding checklist experiment", "Growth", "Run complete, awaiting decision"],
   ["Q1 plan", "Quarterly roadmap recommendation", "Product", "Due to the board on Thursday"],
@@ -143,7 +144,7 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
                   <span className="font-semibold">{ATLAS.suppliers.northline.name}</span>
                   <span className="text-ink-2"> · Supplier</span>
                 </span>
-                <span className="num">{money(ATLAS.suppliers.northline.amountUsd)} annual licences</span>
+                <span className="num">{money(ATLAS.suppliers.northline.amountUsd)} annual licenses</span>
               </li>
             </ul>
           </Section>

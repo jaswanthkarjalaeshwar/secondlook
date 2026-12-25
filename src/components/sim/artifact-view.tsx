@@ -155,7 +155,7 @@ function LogView({ a }: { a: Of<"log"> }) {
 
 function GraphView({ a }: { a: Of<"graph"> }) {
   const [hub, ...rest] = a.body.nodes;
-  const colour = { ok: "var(--good)", degraded: "var(--warn)", down: "var(--bad)" };
+  const color = { ok: "var(--good)", degraded: "var(--warn)", down: "var(--bad)" };
   const word = { ok: "Healthy", degraded: "Degraded", down: "Down" };
   const W = 620,
     H = 250;
@@ -174,7 +174,7 @@ function GraphView({ a }: { a: Of<"graph"> }) {
         {[{ n: hub, x: W / 2, y: 40 }, ...rest.map((n, i) => ({ n, ...pos(i) }))].map(({ n, x, y }) => (
           <g key={n.id}>
             <rect x={x - 74} y={y - 22} width="148" height="44" rx="12" fill="var(--surface)" stroke="var(--line-strong)" />
-            <circle cx={x - 58} cy={y} r="5" fill={colour[n.status]} />
+            <circle cx={x - 58} cy={y} r="5" fill={color[n.status]} />
             <text x={x - 46} y={y - 2} fontSize="12" fontWeight="600" fill="var(--ink)">
               {n.label}
             </text>

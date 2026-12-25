@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from "react";
  * with reduced motion one frame is drawn and nothing moves.
  */
 
-/** Sphere space: the centre is 0,0 and the radius is 1. Y points up. */
+/** Sphere space: the center is 0,0 and the radius is 1. Y points up. */
 const FLAW: [number, number] = [0.36, -0.27];
 /** Half of the canvas in sphere radii, so the lens can hang over the edge. */
 const SPAN = 1.32;
@@ -72,7 +72,7 @@ void main(){
     float k = d/L;
     vec2 s = lens + q*mix(.74, 1.02, k*k*k);
     vec3 g = inside(s);
-    // A trace of the surface stays visible towards the edge of the glass.
+    // A trace of the surface stays visible toward the edge of the glass.
     g = mix(g, skin(s*min(1., .999/max(length(s),1e-4))), smoothstep(.80,1.,k)*.55*step(length(s),1.));
     float ring = smoothstep(L-.052, L-.052+px*1.5, d);
     float ang = dot(normalize(q+1e-5), normalize(vec2(-.6,.8)));

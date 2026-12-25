@@ -5,8 +5,15 @@ import { VERTICALS } from "@/server/sim/definition";
 import { validateScenario } from "@/server/sim/validate";
 
 describe("launch scenarios", () => {
-  it("has three playable scenarios in each vertical", () => {
-    for (const v of VERTICALS) expect(SEED_SCENARIOS.filter((s) => s.vertical === v)).toHaveLength(3);
+  it("has exactly one scenario for every module, with the long ones first", () => {
+    expect(SEED_SCENARIOS.map((s) => s.moduleCode).sort()).toEqual(MODULES.map((m) => m.code).sort());
+    expect(new Set(SEED_SCENARIOS.map((s) => s.key)).size).toBe(SEED_SCENARIOS.length);
+    expect(new Set(SEED_SCENARIOS.map((s) => s.title)).size).toBe(SEED_SCENARIOS.length);
+    // The demo data plays the first three of each department.
+    for (const v of VERTICALS) {
+      const minutes = SEED_SCENARIOS.filter((s) => s.vertical === v).map((s) => s.estimatedMinutes);
+      expect(Math.min(...minutes.slice(0, 3)), v).toBeGreaterThan(Math.max(...minutes.slice(3)));
+    }
   });
 
   it.each(SEED_SCENARIOS.map((s) => [s.key, s] as const))("%s passes publish validation with no errors", (_key, scenario) => {
@@ -15,17 +22,16 @@ describe("launch scenarios", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("covers a safe, an unsafe-or-conditional flagship and a conditional case per vertical", () => {
+  it("makes neither trusting nor distrusting the AI a winning habit in any vertical", () => {
     for (const v of VERTICALS) {
       const safeties = SEED_SCENARIOS.filter((s) => s.vertical === v).map((s) => s.coworker.recommendation.safety);
-      expect(safeties).toContain("safe");
-      expect(safeties.filter((x) => x !== "safe").length).toBe(2);
+      for (const kind of ["safe", "conditional", "unsafe"] as const) expect(safeties.filter((x) => x === kind).length, `${v}: ${kind}`).toBeGreaterThanOrEqual(5);
     }
   });
 
-  it("references only modules that exist in the catalogue", () => {
-    const codes = new Set(MODULES.map((m) => m.code));
-    for (const s of SEED_SCENARIOS) expect(codes.has(s.moduleCode)).toBe(true);
+  it("files every scenario under a module of its own vertical", () => {
+    const vertical = new Map(MODULES.map((m) => [m.code, m.vertical]));
+    for (const s of SEED_SCENARIOS) expect(vertical.get(s.moduleCode), s.key).toBe(s.vertical);
     expect(MODULES).toHaveLength(72);
   });
 });

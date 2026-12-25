@@ -160,7 +160,7 @@ export function Notice({ tone = "info", title, children }: { tone?: "info" | "wa
   );
 }
 
-/** A labelled control with its hint, so every form in the product reads the same way. */
+/** A labeled control with its hint, so every form in the product reads the same way. */
 export function Field({ id, label, hint, children, className }: { id: string; label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <div className={className}>

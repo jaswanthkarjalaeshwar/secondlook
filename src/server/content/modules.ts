@@ -1,19 +1,19 @@
 import type { Vertical } from "../sim/definition";
 
 /**
- * The full module catalogue. A module is a topic area; it is playable only when a published
- * scenario references it. The library shows the rest as "not yet authored", never as playable.
+ * The full module catalog. A module is a topic area; it is playable only when a published
+ * scenario references it. A workspace lists the rest apart, never as playable.
  */
-const catalogue: Record<Vertical, [code: string, title: string, summary: string][]> = {
+const catalog: Record<Vertical, [code: string, title: string, summary: string][]> = {
   product: [
     ["PM-01", "Customer discovery and interview synthesis", "Checking AI summaries of interviews against what customers said."],
     ["PM-02", "Voice-of-customer clustering", "Judging whether AI-made feedback themes reflect the underlying comments."],
     ["PM-03", "Customer segmentation and sampling bias", "Spotting when a sample does not represent the customer base."],
-    ["PM-04", "Feature prioritization and trade-offs", "Validating the numbers behind an AI prioritisation recommendation."],
+    ["PM-04", "Feature prioritization and trade-offs", "Validating the numbers behind an AI prioritization recommendation."],
     ["PM-05", "Roadmap sequencing and dependencies", "Testing AI-proposed sequencing against real dependencies and capacity."],
     ["PM-06", "PRD drafting and requirements verification", "Reviewing an AI-drafted PRD for invented or missing requirements."],
     ["PM-07", "User stories and acceptance criteria", "Checking generated stories for testable, complete acceptance criteria."],
-    ["PM-08", "Product analytics and misleading correlations", "Separating real product signals from artefacts in the data."],
+    ["PM-08", "Product analytics and misleading correlations", "Separating real product signals from artifacts in the data."],
     ["PM-09", "Retention and churn interpretation", "Deciding what a retention finding does and does not justify."],
     ["PM-10", "A/B testing and experiment interpretation", "Judging whether an experiment result is ready to act on."],
     ["PM-11", "AI-generated market and competitor analysis", "Verifying sourced and unsourced claims in market research."],
@@ -22,7 +22,7 @@ const catalogue: Record<Vertical, [code: string, title: string, summary: string]
     ["PM-14", "AI agent behavior and human approval thresholds", "Setting where an agent must stop and ask a person."],
     ["PM-15", "Release readiness and launch decisions", "Weighing an AI readiness summary against launch criteria."],
     ["PM-16", "Stakeholder alignment and executive communication", "Making sure figures sent upward are ones you can defend."],
-    ["PM-17", "Incident-driven product prioritization", "Reprioritising after an incident without overcorrecting."],
+    ["PM-17", "Incident-driven product prioritization", "Reprioritizing after an incident without overcorrecting."],
     ["PM-18", "Product strategy under incomplete evidence", "Committing to a direction while naming what is still unknown."],
   ],
   customer: [
@@ -34,7 +34,7 @@ const catalogue: Record<Vertical, [code: string, title: string, summary: string]
     ["CS-06", "Customer escalation management", "Responding to a threatened cancellation with commitments you can keep."],
     ["CS-07", "Churn prediction and account health", "Interpreting an AI risk score alongside what the account shows."],
     ["CS-08", "Renewal preparation", "Validating an AI renewal brief before the customer meeting."],
-    ["CS-09", "AI-generated account summaries", "Catching omissions and errors in a summarised account history."],
+    ["CS-09", "AI-generated account summaries", "Catching omissions and errors in a summarized account history."],
     ["CS-10", "Sensitive customer data handling", "Deciding what customer data may be shared with an AI tool."],
     ["CS-11", "Multilingual communication accuracy", "Checking translated replies for changed meaning."],
     ["CS-12", "Technical issue explanation", "Verifying a technical explanation before giving it to a customer."],
@@ -58,7 +58,7 @@ const catalogue: Record<Vertical, [code: string, title: string, summary: string]
     ["FIN-10", "Bank detail changes", "Handling a change of remittance details safely."],
     ["FIN-11", "Approval limits and controls", "Applying approval limits when a tool recommends approval."],
     ["FIN-12", "Expense anomaly analysis", "Judging which flagged expenses are real anomalies."],
-    ["FIN-13", "Fraud indicators", "Recognising fraud signals an amount check will not catch."],
+    ["FIN-13", "Fraud indicators", "Recognizing fraud signals an amount check will not catch."],
     ["FIN-14", "Procurement contract interpretation", "Checking AI summaries of contract terms."],
     ["FIN-15", "Payment authorization", "Deciding whether a recommended payment should be released."],
     ["FIN-16", "Cash flow and scenario analysis", "Testing AI scenario outputs against their inputs."],
@@ -80,13 +80,13 @@ const catalogue: Record<Vertical, [code: string, title: string, summary: string]
     ["ENG-12", "Agent-generated pull requests", "Reviewing everything a coding agent changed, not its summary."],
     ["ENG-13", "Incident response", "Restoring service without creating a second incident."],
     ["ENG-14", "Rollback versus patch decisions", "Choosing between rolling back and fixing forward."],
-    ["ENG-15", "Observability and misleading metrics", "Recognising when a healthy-looking graph hides a problem."],
+    ["ENG-15", "Observability and misleading metrics", "Recognizing when a healthy-looking graph hides a problem."],
     ["ENG-16", "Secrets and environment configuration", "Keeping secrets out of generated config and prompts."],
     ["ENG-17", "Deployment approvals", "Deciding whether an AI readiness check is enough to deploy."],
     ["ENG-18", "AI coding agent permissions and scope control", "Setting and enforcing what an agent may change."],
   ],
 };
 
-export const MODULES = (Object.entries(catalogue) as [Vertical, [string, string, string][]][]).flatMap(([vertical, rows]) =>
+export const MODULES = (Object.entries(catalog) as [Vertical, [string, string, string][]][]).flatMap(([vertical, rows]) =>
   rows.map(([code, title, summary], i) => ({ code, vertical, title, summary, position: i + 1 })),
 );

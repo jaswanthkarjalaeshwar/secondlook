@@ -148,7 +148,7 @@ export default async function Landing() {
         </section>
 
         <section id="how" className={`${WIDTH} scroll-mt-16 pt-28 sm:pt-36`}>
-          <h2 className="title-band max-w-[18ch]">The skill is calibration, and it can be practised.</h2>
+          <h2 className="title-band max-w-[18ch]">The skill is calibration, and it can be practiced.</h2>
           <div className="mt-6 grid gap-x-14 gap-y-5 text-[18px] leading-[1.5] text-ink-2 md:grid-cols-2">
             <p>
               Most AI training teaches people to write prompts or to distrust everything. Neither helps on the day the AI is right and a colleague says wait, or the day it is wrong
@@ -172,7 +172,7 @@ export default async function Landing() {
 
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {[
-              { Icon: Check, tone: "text-good", head: "The AI was right, and you agreed.", body: "Full credit. Following good advice is good judgement, not laziness." },
+              { Icon: Check, tone: "text-good", head: "The AI was right, and you agreed.", body: "Full credit. Following good advice is good judgment, not laziness." },
               {
                 Icon: X,
                 tone: "text-bad",
@@ -210,7 +210,7 @@ export default async function Landing() {
         <section className={`${WIDTH} pt-28 sm:pt-36`}>
           <h2 className="title-band">Built to be answerable.</h2>
           <p className="mt-4 max-w-[52ch] text-[18px] leading-[1.5] text-ink-2">
-            Training that touches judgement has to stand up to the people it judges and the people who pay for it.
+            Training that touches judgment has to stand up to the people it judges and the people who pay for it.
           </p>
           <ul className="mt-10 grid gap-x-14 gap-y-8 border-t border-line pt-10 md:grid-cols-2">
             {PROMISES.map(([h, t]) => (

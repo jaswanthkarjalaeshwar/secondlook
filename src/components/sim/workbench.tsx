@@ -1240,7 +1240,7 @@ function Decide({
             <Dialog.Title className="title-2">Submit and end the session?</Dialog.Title>
             <Dialog.Description className="mt-2 text-ink-2">
               You chose: <strong className="text-ink">{view.decision.options.find((o) => o.id === optionId)?.label}</strong>. After this you will see what happened next and how
-              your judgement held up. You cannot change the decision afterwards.
+              your judgment held up. You cannot change the decision afterwards.
             </Dialog.Description>
             <div className="mt-6 flex justify-end gap-2">
               <button type="button" className="btn btn-secondary" onClick={() => setConfirming(false)}>

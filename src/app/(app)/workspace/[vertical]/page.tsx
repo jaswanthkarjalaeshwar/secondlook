@@ -24,8 +24,8 @@ export default async function WorkspacePage({ params }: { params: Promise<{ vert
   const ctx = await learnerContext(actor);
   const scenarios = ctx.scenarios.filter((s) => s.vertical === vertical);
   const modules = ctx.modules.filter((m) => m.vertical === vertical);
-  const byModule = new Map(scenarios.map((s) => [s.moduleCode, s]));
-  const unwritten = modules.filter((m) => !byModule.has(m.code));
+  const written = new Set(scenarios.map((s) => s.moduleCode));
+  const unwritten = modules.filter((m) => !written.has(m.code));
   const done = scenarios.filter((s) => ctx.last.has(s.id)).length;
 
   return (
@@ -43,7 +43,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ vert
       <PageBody>
         <Section
           title="Simulations"
-          description={`${scenarios.length} playable, one for each topic this workspace covers. Each takes place at Atlas and uses the applications above.`}
+          description={"Each takes place at Atlas and uses the applications above. Most take about ten minutes."}
           aside={
             <span className="num text-[14px] text-ink-2">
               {done} of {scenarios.length} completed
@@ -61,34 +61,18 @@ export default async function WorkspacePage({ params }: { params: Promise<{ vert
           )}
         </Section>
 
-        <Section
-          title="Module catalogue"
-          description={`The topics this workspace is designed to cover.${unwritten.length ? " A topic becomes playable once a scenario for it has been reviewed and published." : ""}`}
-        >
-          <ul className="panel rows">
-            {modules.map((m) => {
-              const s = byModule.get(m.code);
-              return (
-                <li key={m.code} className="grid gap-x-5 gap-y-1 px-5 py-3 sm:grid-cols-[64px_1fr_auto] sm:items-center">
-                  <span className="num text-[13px] text-ink-3">{m.code}</span>
-                  <span className="min-w-0">
-                    <span className="block font-medium">{m.title}</span>
-                    <span className="block text-[14px] text-ink-2">{m.summary}</span>
-                  </span>
-                  <span>
-                    {!s ? (
-                      <span className="tag">Not yet authored</span>
-                    ) : ctx.last.has(s.id) ? (
-                      <span className="tag tag-good">Completed</span>
-                    ) : (
-                      <span className="tag tag-primary">Playable</span>
-                    )}
-                  </span>
+        {unwritten.length ? (
+          <Section title="Not yet playable" description="Topics this workspace covers that have no published simulation at the moment.">
+            <ul className="panel rows">
+              {unwritten.map((m) => (
+                <li key={m.code} className="px-5 py-3">
+                  <span className="block font-medium">{m.title}</span>
+                  <span className="block text-[14px] text-ink-2">{m.summary}</span>
                 </li>
-              );
-            })}
-          </ul>
-        </Section>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
       </PageBody>
     </div>
   );

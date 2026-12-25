@@ -8,6 +8,7 @@ type Item = {
   id: string;
   vertical: string;
   moduleCode: string;
+  topic: string;
   title: string;
   tagline: string;
   difficulty: string;
@@ -35,7 +36,7 @@ export function LibraryBrowser({ items, verticals, initialQuery }: { items: Item
           (vertical === "all" || s.vertical === vertical) &&
           (difficulty === "all" || s.difficulty === difficulty) &&
           (state === "all" || (state === "done") === (s.state === "done")) &&
-          `${s.title} ${s.tagline} ${s.moduleCode} ${s.competencies.join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()),
+          `${s.title} ${s.tagline} ${s.topic} ${s.moduleCode} ${s.competencies.join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()),
       ),
     [items, q, vertical, difficulty, state],
   );
@@ -47,7 +48,7 @@ export function LibraryBrowser({ items, verticals, initialQuery }: { items: Item
         <label className="relative min-w-[220px] flex-1">
           <span className="sr-only">Search simulations</span>
           <Search size={16} className="pointer-events-none absolute left-3 top-[11px] text-ink-3" aria-hidden="true" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title, module code or competency" className="field search-field" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Title, topic or skill" className="field search-field" />
         </label>
         <div className="segmented" role="group" aria-label="Progress">
           {STATES.map(([k, label]) => (

@@ -49,10 +49,16 @@ export function AssignPanel({ targets }: { targets: Targets }) {
           Scenario
         </label>
         <select id="as-s" className="field" value={scenarioId} onChange={(e) => setScenarioId(e.target.value)}>
-          {targets.scenarios.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title} ({VERTICAL_LABEL[s.vertical]})
-            </option>
+          {[...new Set(targets.scenarios.map((s) => s.vertical))].map((v) => (
+            <optgroup key={v} label={VERTICAL_LABEL[v]}>
+              {targets.scenarios
+                .filter((s) => s.vertical === v)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.title}
+                  </option>
+                ))}
+            </optgroup>
           ))}
         </select>
       </div>

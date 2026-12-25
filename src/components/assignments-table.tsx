@@ -45,7 +45,7 @@ export function AssignmentsTable({ rows }: { rows: Row[] }) {
                     {r.completed} of {r.total}
                   </span>
                 </span>
-                <Bar className="mt-2" n={r.completed} d={r.total} colour="var(--good)" label={`${r.completed} of ${r.total} completed`} />
+                <Bar className="mt-2" n={r.completed} d={r.total} color="var(--good)" label={`${r.completed} of ${r.total} completed`} />
               </span>
               <ChevronRight size={16} className="hidden text-ink-3 transition-transform group-open:rotate-90 md:block" aria-hidden="true" />
             </summary>

@@ -269,7 +269,7 @@ export function Shell({
                 aria-label={`Assigned work: ${ctx.progress.done} of ${ctx.progress.total} completed`}
               >
                 <span className="text-[13px] text-ink-2">Assigned</span>
-                <Bar n={ctx.progress.done} d={ctx.progress.total} colour="var(--good)" className="w-14" />
+                <Bar n={ctx.progress.done} d={ctx.progress.total} color="var(--good)" className="w-14" />
                 <span className="num text-[13px]">
                   {ctx.progress.done}/{ctx.progress.total}
                 </span>

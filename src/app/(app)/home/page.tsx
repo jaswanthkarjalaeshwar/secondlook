@@ -57,7 +57,7 @@ export default async function HomePage() {
         ) : null}
 
         {focus.length ? (
-          <Section title="Worth practising" description="From your recent sessions. These notes are yours. Clear them any time under My progress.">
+          <Section title="Worth practicing" description="From your recent sessions. These notes are yours. Clear them any time under My progress.">
             <ul className="flex flex-wrap gap-2">
               {focus.map((f) => (
                 <li key={f} className="tag tag-primary !px-3.5 !py-1.5 !text-[13.5px]">

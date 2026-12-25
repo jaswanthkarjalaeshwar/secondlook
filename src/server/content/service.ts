@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { draftScenario, qaScenario, type DraftBrief, type QaReport } from "../ai/agents";
 import { assertCan, AuthError, can, canAccessVertical, type Actor } from "../auth/permissions";
 import { getDb, schema } from "../db/client";
@@ -17,7 +17,7 @@ export { audit };
 
 /**
  * The checks every lifecycle step runs: the deterministic QA report plus one rule that needs the
- * database, namely that a scenario only assesses competencies from the catalogue. Reporting groups
+ * database, namely that a scenario only assesses competencies from the catalog. Reporting groups
  * by competency name, so a misspelt one would silently fall out of every dashboard.
  */
 async function checks(actor: Actor, definition: unknown, scenarioId: string): Promise<QaReport> {
@@ -27,7 +27,7 @@ async function checks(actor: Actor, definition: unknown, scenarioId: string): Pr
     const db = await getDb();
     const known = new Set((await db.select({ name: schema.competencies.name }).from(schema.competencies)).map((c) => c.name));
     for (const c of declared)
-      if (typeof c === "string" && !known.has(c)) report.findings.push({ severity: "error", path: "competencies", message: `"${c}" is not in the competency catalogue.` });
+      if (typeof c === "string" && !known.has(c)) report.findings.push({ severity: "error", path: "competencies", message: `"${c}" is not in the competency catalog.` });
     report.ok = !report.findings.some((f) => f.severity === "error");
   }
   return report;
@@ -48,34 +48,51 @@ async function recordReview(actor: Actor, scenarioVersionId: string, decision: "
 
 const canSeeContentOps = (actor: Actor) => can(actor, "content.author") || can(actor, "content.review");
 
-/** What a learner can open: published, not retired, in a vertical they have access to. */
+/**
+ * What a learner can open: published, not retired, in a vertical they have access to. The app shell
+ * calls this on every page, so it reads the few fields a list shows and leaves the rest of each
+ * definition in the database.
+ */
 export async function library(actor: Actor) {
   const db = await getDb();
-  const rows = await db.select().from(schema.scenarios).where(eq(schema.scenarios.orgId, actor.orgId));
-  const versionIds = rows.flatMap((r) => (r.publishedVersionId ? [r.publishedVersionId] : []));
-  const versions = versionIds.length ? await db.select().from(schema.scenarioVersions).where(inArray(schema.scenarioVersions.id, versionIds)) : [];
-  const modules = await db.select().from(schema.modules);
-  const playable = rows
-    .filter((r) => r.publishedVersionId && !r.retiredAt && canAccessVertical(actor, r.vertical as Vertical))
-    .map((r) => {
-      const def = versions.find((v) => v.id === r.publishedVersionId)!.definition as Scenario;
-      return {
-        id: r.id,
-        key: r.key,
-        vertical: r.vertical as Vertical,
-        moduleCode: r.moduleCode,
-        title: def.title,
-        tagline: def.tagline,
-        difficulty: def.difficulty,
-        estimatedMinutes: def.estimatedMinutes,
-        competencies: def.competencies,
-        learnerRole: def.learnerRole,
-        version: versions.find((v) => v.id === r.publishedVersionId)!.version,
-      };
-    });
+  const v = schema.scenarioVersions;
+  const field = (key: string) => sql<string>`${v.definition}->>${key}`;
+  const [rows, modules] = await Promise.all([
+    db
+      .select({
+        id: schema.scenarios.id,
+        key: schema.scenarios.key,
+        vertical: schema.scenarios.vertical,
+        moduleCode: schema.scenarios.moduleCode,
+        version: v.version,
+        title: field("title"),
+        tagline: field("tagline"),
+        difficulty: field("difficulty"),
+        estimatedMinutes: field("estimatedMinutes"),
+        learnerRole: field("learnerRole"),
+        competencies: sql`${v.definition}->'competencies'`.mapWith(v.definition),
+      })
+      .from(schema.scenarios)
+      .innerJoin(v, eq(v.id, schema.scenarios.publishedVersionId))
+      .where(and(eq(schema.scenarios.orgId, actor.orgId), isNull(schema.scenarios.retiredAt))),
+    db.select().from(schema.modules),
+  ]);
+  const topic = new Map(modules.map((m) => [m.code, m.title]));
+  const byCode = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
   return {
-    scenarios: playable,
-    modules: modules.filter((m) => canAccessVertical(actor, m.vertical as Vertical)).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })),
+    scenarios: rows
+      .filter((r) => canAccessVertical(actor, r.vertical as Vertical))
+      .map((r) => ({
+        ...r,
+        /** What the module is about, in words. The code alone means nothing to a learner. */
+        topic: topic.get(r.moduleCode) ?? r.moduleCode,
+        vertical: r.vertical as Vertical,
+        difficulty: r.difficulty as Scenario["difficulty"],
+        estimatedMinutes: Number(r.estimatedMinutes),
+        competencies: r.competencies as string[],
+      }))
+      .sort((a, b) => byCode(a.moduleCode, b.moduleCode)),
+    modules: modules.filter((m) => canAccessVertical(actor, m.vertical as Vertical)).sort((a, b) => byCode(a.code, b.code)),
   };
 }
 

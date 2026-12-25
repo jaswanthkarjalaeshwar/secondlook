@@ -1,6 +1,6 @@
 import type { ScenarioInput } from "../sim/definition";
 
-/** Small constructors that keep scenario files readable. They add no behaviour. */
+/** Small constructors that keep scenario files readable. They add no behavior. */
 
 type A = ScenarioInput["artifacts"][number];
 type Prov = [source: string, owner: string, asOf: string];

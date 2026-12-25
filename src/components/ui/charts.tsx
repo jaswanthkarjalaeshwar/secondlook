@@ -211,14 +211,14 @@ export function Chart({
 /** Horizontal proportion bar with its label and basis written out. */
 export function Meter({ label, n, d, tone = "primary", basisNoun }: { label: string; n: number; d: number; tone?: "primary" | "good" | "bad" | "warn"; basisNoun: string }) {
   const p = d === 0 ? 0 : (n / d) * 100;
-  const colour = { primary: "var(--fill)", good: "var(--good)", bad: "var(--bad)", warn: "var(--warn)" }[tone];
+  const color = { primary: "var(--fill)", good: "var(--good)", bad: "var(--bad)", warn: "var(--warn)" }[tone];
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-[14px] font-medium">{label}</span>
         <span className="num text-[14px] font-semibold">{d === 0 ? "No data" : `${Math.round(p * 10) / 10}%`}</span>
       </div>
-      <Bar className="mt-2" n={n} d={d} colour={colour} label={`${label}: ${n} of ${d} ${basisNoun}`} />
+      <Bar className="mt-2" n={n} d={d} color={color} label={`${label}: ${n} of ${d} ${basisNoun}`} />
       <p className="mt-1.5 text-[12.5px] text-ink-3">
         {n} of {d} {basisNoun}
       </p>
@@ -227,10 +227,10 @@ export function Meter({ label, n, d, tone = "primary", basisNoun }: { label: str
 }
 
 /** The track and fill on their own. Leave out the label where the numbers are written beside it. */
-export function Bar({ n, d, colour = "var(--fill)", label, className = "" }: { n: number; d: number; colour?: string; label?: string; className?: string }) {
+export function Bar({ n, d, color = "var(--fill)", label, className = "" }: { n: number; d: number; color?: string; label?: string; className?: string }) {
   return (
     <span className={`block h-1.5 overflow-hidden rounded-full bg-control ${className}`} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
-      <span className="block h-full rounded-full" style={{ width: `${d === 0 ? 0 : (n / d) * 100}%`, background: colour }} />
+      <span className="block h-full rounded-full" style={{ width: `${d === 0 ? 0 : (n / d) * 100}%`, background: color }} />
     </span>
   );
 }

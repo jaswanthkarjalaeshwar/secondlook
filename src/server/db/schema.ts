@@ -99,7 +99,7 @@ export const roles = pgTable("roles", {
   description: text("description").notNull().default(""),
 });
 
-/** The permission catalogue. Code checks these keys; roles are sets of them. */
+/** The permission catalog. Code checks these keys; roles are sets of them. */
 export const permissions = pgTable("permissions", {
   key: text("key").primaryKey(),
   description: text("description").notNull().default(""),
@@ -359,7 +359,7 @@ export const runs = pgTable(
       .notNull()
       .references(() => scenarioVersions.id),
     assignmentId: text("assignment_id").references(() => assignments.id),
-    /** Set on a what-if copy made from a completed run. Such runs never count towards results. */
+    /** Set on a what-if copy made from a completed run. Such runs never count toward results. */
     explorationOf: text("exploration_of"),
     mode: text("mode").$type<"practice" | "assessment">().notNull(),
     status: text("status").$type<"active" | "paused" | "completed" | "abandoned">().notNull(),

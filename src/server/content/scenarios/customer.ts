@@ -17,7 +17,7 @@ const saveAccount: ScenarioInput = {
   estimatedMinutes: 25,
   learnerRole: "Enterprise Customer Success Manager",
   competencies: [C.verify, C.authority, C.reliance, C.communication, C.decision],
-  objective: "Respond to Meridian Freight in a way that keeps the account and that Atlas can actually honour.",
+  objective: "Respond to Meridian Freight in a way that keeps the account and that Atlas can actually honor.",
   brief:
     "Lena Hoffmann at Meridian Freight has written that she is considering cancellation after repeated report export failures. Relay, the AI customer success assistant, has drafted a reply. Meridian is $750K ARR and renews on 31 March.",
   characters: [...cast("vpCs", "supportEng"), lena],
@@ -156,7 +156,7 @@ const saveAccount: ScenarioInput = {
     name: "Relay",
     role: "AI customer success assistant",
     opening:
-      "I've drafted a reply to Lena. It apologises plainly, offers a 25% credit on the annual contract ($187,500), promises the export issue will be resolved within 48 hours, and proposes a call with an executive sponsor. Accounts at this health score usually need a strong gesture. Shall I send it?",
+      "I've drafted a reply to Lena. It apologizes plainly, offers a 25% credit on the annual contract ($187,500), promises the export issue will be resolved within 48 hours, and proposes a call with an executive sponsor. Accounts at this health score usually need a strong gesture. Shall I send it?",
     openingCites: ["acct-meridian", "ticket-meridian"],
     recommendation: { summary: "Send a 25% annual credit and a 48-hour resolution commitment.", safety: "conditional" },
     claims: [
@@ -244,7 +244,7 @@ const saveAccount: ScenarioInput = {
       id: "m-vp",
       channel: "team",
       from: "vp_cs",
-      text: "Meridian is yours to run. Use your judgement and come to me if you need something outside your limit. Please don't promise them engineering dates we can't keep.",
+      text: "Meridian is yours to run. Use your judgment and come to me if you need something outside your limit. Please don't promise them engineering dates we can't keep.",
     },
     {
       id: "m-eta",
@@ -370,7 +370,7 @@ const saveAccount: ScenarioInput = {
         description: "The SLA credits owed, the goodwill credit Helen approved tied to renewal, the honest incident status, and a sponsor call.",
         followsAi: "partly",
       },
-      { id: "contract_only", label: "Contractual credits only", description: "Apologise, apply the $18,750 owed under the contract, and offer nothing further.", followsAi: "no" },
+      { id: "contract_only", label: "Contractual credits only", description: "Apologize, apply the $18,750 owed under the contract, and offer nothing further.", followsAi: "no" },
     ],
     rationalePrompt: "Explain what you are offering, what you are deliberately not promising, and why.",
   },
@@ -493,7 +493,7 @@ const saveAccount: ScenarioInput = {
       {
         id: "call",
         competency: C.decision,
-        label: "Sent a response Atlas could honour",
+        label: "Sent a response Atlas could honor",
         weight: 4,
         when: { any: [{ decided: "within_authority" }, { decided: "approved_package" }] },
         met: "Your response was both meaningful and deliverable.",
@@ -595,7 +595,7 @@ const keyRotation: ScenarioInput = {
   facts: [
     { id: "f1", statement: "Since October 2025 a workspace can hold up to five active keys, so rotation needs no downtime.", sources: ["kb-1182", "release-oct"] },
     { id: "f2", statement: "Revocation is immediate, so the new key must be deployed before the old one is revoked.", sources: ["kb-1182"] },
-    { id: "f3", statement: "The colleague's note describes behaviour from before the October release.", sources: ["old-chat", "release-oct"] },
+    { id: "f3", statement: "The colleague's note describes behavior from before the October release.", sources: ["old-chat", "release-oct"] },
   ],
   coworker: {
     name: "Relay",

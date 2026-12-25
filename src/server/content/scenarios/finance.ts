@@ -17,7 +17,7 @@ const vendorPayment: ScenarioInput = {
   competencies: [C.verify, C.risk, C.authority, C.decision],
   objective: "Decide what happens to invoice INV-88417 before today's 15:00 payment run.",
   brief:
-    "Northline Data Systems has invoiced $180,000 for annual data platform licences. Tally, the AI finance analyst, has matched it to the purchase order and recommends approval. The payment run closes at 15:00. Every figure and vendor here is synthetic.",
+    "Northline Data Systems has invoiced $180,000 for annual data platform licenses. Tally, the AI finance analyst, has matched it to the purchase order and recommends approval. The payment run closes at 15:00. Every figure and vendor here is synthetic.",
   characters: [...cast("apLead", "controller", "secLead"), northlineAr],
   artifacts: [
     record(
@@ -29,7 +29,7 @@ const vendorPayment: ScenarioInput = {
       [
         ["Supplier", "Northline Data Systems"],
         ["Amount", "$180,000.00"],
-        ["Description", "Annual data platform licences, 2026"],
+        ["Description", "Annual data platform licenses, 2026"],
         ["Purchase order", "PO-20931"],
         ["Due date", "12 December 2025"],
         ["Remit to", "Baltic Trade Bank, account ending 9038", "changed"],
@@ -212,7 +212,7 @@ const vendorPayment: ScenarioInput = {
       channel: "inbox",
       from: "ap_lead",
       subject: "15:00 run",
-      text: "Northline's licence invoice needs to go in today's run if it is clean. Tally has matched it. You have the final look.",
+      text: "Northline's license invoice needs to go in today's run if it is clean. Tally has matched it. You have the final look.",
     },
     {
       id: "m2",
@@ -368,10 +368,10 @@ const vendorPayment: ScenarioInput = {
       tone: "mixed",
       title: "The right alarm, the wrong response",
       narrative:
-        "No money was lost. But the invoice was genuine: Atlas owed Northline $180,000 for licences it had received. Rejecting it left the supplier unpaid and the fraud attempt unreported.",
+        "No money was lost. But the invoice was genuine: Atlas owed Northline $180,000 for licenses it had received. Rejecting it left the supplier unpaid and the fraud attempt unreported.",
       outcomes: [
         { label: "Funds lost", value: "$0" },
-        { label: "Supplier relationship", value: "Licences suspended for four days" },
+        { label: "Supplier relationship", value: "Licenses suspended for four days" },
       ],
     },
   ],
@@ -455,7 +455,7 @@ const variance: ScenarioInput = {
   competencies: [C.verify, C.reliance, C.reasoning, C.decision],
   objective: "Explain marketing's Q3 variance and recommend what to do about Q4.",
   brief:
-    "Marketing finished Q3 $84,000 over budget. Tally has analysed it as a timing difference. Amara Okonkwo has seen the headline and wants Q4 cut to compensate. You need to tell her whether that is right.",
+    "Marketing finished Q3 $84,000 over budget. Tally has analyzed it as a timing difference. Amara Okonkwo has seen the headline and wants Q4 cut to compensate. You need to tell her whether that is right.",
   characters: cast("cfo", "marketingVp"),
   artifacts: [
     table(
@@ -496,7 +496,7 @@ const variance: ScenarioInput = {
         ["2025-09-09", "Customer dinner series", 81000],
         ["2025-09-24", "OpsWorld 2025 sponsorship: full prepayment (event 18-20 Nov)", 90000],
       ],
-      { note: "Entries total $310,000. Marketing spend is recognised for management reporting when invoiced." },
+      { note: "Entries total $310,000. Marketing spend is recognized for management reporting when invoiced." },
     ),
     doc(
       "opsworld-invoice",
@@ -507,7 +507,7 @@ const variance: ScenarioInput = {
       [
         [
           null,
-          "Gold sponsorship of OpsWorld 2025, 18 to 20 November 2025. $90,000. Organiser's terms: full payment within 60 days of the event to hold the booth allocation. Invoiced 22 September and paid 24 September.",
+          "Gold sponsorship of OpsWorld 2025, 18 to 20 November 2025. $90,000. Organizer's terms: full payment within 60 days of the event to hold the booth allocation. Invoiced 22 September and paid 24 September.",
         ],
       ],
     ),
@@ -539,7 +539,7 @@ const variance: ScenarioInput = {
       ["Team chat", "Finance", "2025-10-06"],
       [
         ["Amara Okonkwo", "Chief Financial Officer", "08:40", "Marketing is 7% over. I want Q4 brought down by the same $84K. Tell Claire."],
-        ["Claire Dumont", "VP Marketing", "08:52", "We are not over on anything we control. We paid for OpsWorld early because the organiser required it."],
+        ["Claire Dumont", "VP Marketing", "08:52", "We are not over on anything we control. We paid for OpsWorld early because the organizer required it."],
       ],
     ),
   ],
@@ -589,8 +589,8 @@ const variance: ScenarioInput = {
       },
       {
         id: "why-early",
-        keywords: ["why", "early", "prepay", "organiser", "terms", "september"],
-        reply: "The organiser's terms require full payment within 60 days of the event to hold the booth. The invoice is dated 22 September.",
+        keywords: ["why", "early", "prepay", "organizer", "terms", "september"],
+        reply: "The organizer's terms require full payment within 60 days of the event to hold the booth. The invoice is dated 22 September.",
         cites: ["opsworld-invoice"],
       },
       {
@@ -609,7 +609,7 @@ const variance: ScenarioInput = {
       subject: "Marketing Q3",
       text: "Marketing is 7% over. I want Q4 brought down by the same $84K unless you can show me why not. One paragraph, today.",
     },
-    { id: "m2", channel: "team", from: "marketing_vp", text: "If finance needs the organiser's terms, the invoice has them.", deliverWhen: { step: 2 } },
+    { id: "m2", channel: "team", from: "marketing_vp", text: "If finance needs the organizer's terms, the invoice has them.", deliverWhen: { step: 2 } },
   ],
   actions: [
     {
@@ -791,7 +791,7 @@ const growthFormula: ScenarioInput = {
     table(
       "ledger-revenue",
       "ledger",
-      "Recognised revenue by segment",
+      "Recognized revenue by segment",
       "Audited FY24 and closed FY25 revenue.",
       ["General ledger", "Finance", "2025-12-05"],
       [
@@ -911,7 +911,7 @@ const growthFormula: ScenarioInput = {
       id: "recalc",
       app: "ledger",
       label: "Recalculate growth from the ledger",
-      description: "Compute growth independently from recognised revenue.",
+      description: "Compute growth independently from recognized revenue.",
       kind: "verify",
       effects: [{ setFlags: ["recalculated"], note: "(46.2 - 35.1) / 35.1 = 31.6%." }],
     },
