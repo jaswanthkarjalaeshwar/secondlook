@@ -49,7 +49,12 @@ function completedRun(def: Scenario, reliance: AssessmentResult["reliance"]): As
 
   const option = def.decision.options.find((o) => classifyReliance(def, o.id) === reliance);
   if (!option) throw new Error(`Scenario ${def.key} has no option that produces ${reliance}`);
-  apply({ type: "decide", optionId: option.id, rationale: "I checked the workspace evidence and recorded my reason for this decision.", confidence: reliance === "unsafe_acceptance" ? 5 : 3 });
+  apply({
+    type: "decide",
+    optionId: option.id,
+    rationale: "I checked the workspace evidence and recorded my reason for this decision.",
+    confidence: reliance === "unsafe_acceptance" ? 5 : 3,
+  });
   if (state.status !== "completed") throw new Error(`Scenario ${def.key} did not complete for ${reliance}`);
   return evaluate(
     def,

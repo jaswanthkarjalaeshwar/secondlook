@@ -256,7 +256,13 @@ export async function exportLearnerData(actor: Actor, userId: string) {
   const runIds = runs.map((r) => r.id);
   const conversations = runIds.length
     ? await db
-        .select({ runId: schema.chatMessages.runId, role: schema.chatMessages.role, text: schema.chatMessages.text, meta: schema.chatMessages.meta, at: schema.chatMessages.createdAt })
+        .select({
+          runId: schema.chatMessages.runId,
+          role: schema.chatMessages.role,
+          text: schema.chatMessages.text,
+          meta: schema.chatMessages.meta,
+          at: schema.chatMessages.createdAt,
+        })
         .from(schema.chatMessages)
         .where(and(eq(schema.chatMessages.orgId, actor.orgId), inArray(schema.chatMessages.runId, runIds)))
         .orderBy(asc(schema.chatMessages.createdAt))
@@ -290,7 +296,10 @@ export async function forgetLearnerMemory(actor: Actor, userId: string): Promise
   return { notes, conversations };
 }
 
-export async function updateRetention(actor: Actor, patch: { minCohortSize: number; traceRetentionDays: number; learnerMemoryRetentionDays: number; conversationRetentionDays: number }) {
+export async function updateRetention(
+  actor: Actor,
+  patch: { minCohortSize: number; traceRetentionDays: number; learnerMemoryRetentionDays: number; conversationRetentionDays: number },
+) {
   assertCan(actor, "privacy.manage");
   const db = await getDb();
   const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, actor.orgId));

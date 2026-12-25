@@ -156,8 +156,8 @@ export default async function ProgressPage() {
 
             <h3 className="mt-5 text-[14px] font-semibold">Conversations</h3>
             <p className="mt-0.5 text-[13px] text-ink-2">
-              Messages you exchange with the AI coworker are stored with that session so you can review them in the replay. They are scoped to one session, never shown to anyone else, never given to later
-              sessions, and deleted when your organization&apos;s retention period ends.
+              Messages you exchange with the AI coworker are stored with that session so you can review them in the replay. They are scoped to one session, never shown to anyone
+              else, never given to later sessions, and deleted when your organization&apos;s retention period ends.
             </p>
             <p className="mt-3 text-[13px] text-ink-2">
               {conversationTurns === 0

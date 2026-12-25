@@ -64,11 +64,7 @@ async function streamWords(text: string, onDelta: (text: string) => void) {
   }
 }
 
-function buildTurnWorkflow(args: {
-  trace: TraceCtx;
-  signal?: AbortSignal;
-  onDelta: (text: string) => void;
-}) {
+function buildTurnWorkflow(args: { trace: TraceCtx; signal?: AbortSignal; onDelta: (text: string) => void }) {
   const prepare = createStep({
     id: "prepare",
     inputSchema: turnInputSchema,
@@ -178,11 +174,7 @@ function buildTurnWorkflow(args: {
     },
   });
 
-  return createWorkflow({ id: "coworker.turn", inputSchema: turnInputSchema, outputSchema: guardedSchema })
-    .then(prepare)
-    .then(respond)
-    .then(guard)
-    .commit();
+  return createWorkflow({ id: "coworker.turn", inputSchema: turnInputSchema, outputSchema: guardedSchema }).then(prepare).then(respond).then(guard).commit();
 }
 
 export async function runCoworkerTurn(args: {

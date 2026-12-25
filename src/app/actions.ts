@@ -178,9 +178,7 @@ export async function saveRetention(input: {
   try {
     await updateRetention(
       await requireActorApi(),
-      z
-        .object({ minCohortSize: z.number(), traceRetentionDays: z.number(), learnerMemoryRetentionDays: z.number(), conversationRetentionDays: z.number() })
-        .parse(input),
+      z.object({ minCohortSize: z.number(), traceRetentionDays: z.number(), learnerMemoryRetentionDays: z.number(), conversationRetentionDays: z.number() }).parse(input),
     );
     revalidatePath("/people");
     return { ok: true, message: "Privacy settings saved." };

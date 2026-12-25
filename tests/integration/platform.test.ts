@@ -268,7 +268,14 @@ describe("learner memory", () => {
   it("lets a learner export and clear their own data, and nobody else's", async () => {
     const run = await startRun(actors.customer, await scenarioId("org_atlas", "cs-scim-promise"), "practice");
     await appendSessionTurn({ orgId: actors.customer.orgId, runId: run.id, role: "user", text: "Which source should I trust here?", meta: {}, traceId: "test-trace-export" });
-    await appendSessionTurn({ orgId: actors.customer.orgId, runId: run.id, role: "assistant", text: "Start with the customer's signed request.", meta: {}, traceId: "test-trace-export" });
+    await appendSessionTurn({
+      orgId: actors.customer.orgId,
+      runId: run.id,
+      role: "assistant",
+      text: "Start with the customer's signed request.",
+      meta: {},
+      traceId: "test-trace-export",
+    });
     const data = await exportLearnerData(actors.customer, actors.customer.userId);
     expect(data.runs.length).toBeGreaterThan(0);
     expect(data.conversations.length).toBeGreaterThan(0);

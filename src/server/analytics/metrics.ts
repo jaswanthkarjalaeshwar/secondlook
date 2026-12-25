@@ -271,7 +271,17 @@ export type OpsSummary = {
   errorRate: Ratio;
   failedSpans: number;
   daily: { day: string; calls: number; costUsd: number }[];
-  byAgent: { agent: string; calls: number; inputTokens: number; outputTokens: number; costUsd: number | null; costState: string; errors: number; avgMs: number | null; p95Ms: number | null }[];
+  byAgent: {
+    agent: string;
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number | null;
+    costState: string;
+    errors: number;
+    avgMs: number | null;
+    p95Ms: number | null;
+  }[];
   byKind: { kind: string; count: number }[];
   tools: { tool: string; calls: number; failures: number; avgMs: number | null }[];
   workflows: { workflow: string; runs: number; failed: number; avgMs: number | null }[];
@@ -332,9 +342,7 @@ export async function opsSummary(actor: Actor, f: OpsFilters): Promise<OpsSummar
     .select()
     .from(schema.traceSpans)
     .where(and(eq(schema.traceSpans.orgId, actor.orgId), gte(schema.traceSpans.startedAt, since)));
-  const spans = all.filter(
-    (s) => (!f.scenarioId || s.scenarioId === f.scenarioId) && (!f.status || s.status === f.status) && (!f.error || s.errorCategory === f.error),
-  );
+  const spans = all.filter((s) => (!f.scenarioId || s.scenarioId === f.scenarioId) && (!f.status || s.status === f.status) && (!f.error || s.errorCategory === f.error));
   const llmAll = spans.filter((s) => s.kind === "llm");
   const llm = llmAll.filter((s) => (!f.agent || s.agent === f.agent) && (!f.model || s.model === f.model) && (!f.provider || s.provider === f.provider));
 
@@ -429,12 +437,8 @@ export async function opsSummary(actor: Actor, f: OpsFilters): Promise<OpsSummar
       }))
       .sort((a, b) => b.calls - a.calls),
     byKind: countBy(spans.map((s) => s.kind)).map(([kind, count]) => ({ kind, count })),
-    tools: [...toolRows]
-      .map(([tool, r]) => ({ tool, calls: r.calls, failures: r.failures, avgMs: mean(r.durations) }))
-      .sort((a, b) => b.calls - a.calls),
-    workflows: [...workflowRows]
-      .map(([workflow, r]) => ({ workflow, runs: r.runs, failed: r.failed, avgMs: mean(r.durations) }))
-      .sort((a, b) => b.runs - a.runs),
+    tools: [...toolRows].map(([tool, r]) => ({ tool, calls: r.calls, failures: r.failures, avgMs: mean(r.durations) })).sort((a, b) => b.calls - a.calls),
+    workflows: [...workflowRows].map(([workflow, r]) => ({ workflow, runs: r.runs, failed: r.failed, avgMs: mean(r.durations) })).sort((a, b) => b.runs - a.runs),
     evaluations: {
       total: [...evalRows.values()].reduce((n, r) => n + r.total, 0),
       failed: [...evalRows.values()].reduce((n, r) => n + r.failed, 0),

@@ -11,7 +11,11 @@ import { getDb, schema } from "@/server/db/client";
 
 export const metadata = { title: "AI operations" };
 
-export default async function OpsPage({ searchParams }: { searchParams: Promise<{ days?: string; agent?: string; model?: string; provider?: string; scenario?: string; status?: string; error?: string }> }) {
+export default async function OpsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ days?: string; agent?: string; model?: string; provider?: string; scenario?: string; status?: string; error?: string }>;
+}) {
   const actor = await requireActor();
   if (!can(actor, "aiops.view")) notFound();
   const sp = await searchParams;
@@ -224,7 +228,9 @@ export default async function OpsPage({ searchParams }: { searchParams: Promise<
                     <span>{p.provider}</span>
                     <span className="num text-right">
                       {p.calls.toLocaleString("en-US")} calls
-                      <span className="block text-[12px] text-ink-3">{p.costState === "unknown" ? "Cost unknown" : p.costState === "none" ? "No cost" : `$${(p.costUsd ?? 0).toFixed(4)} est.`}</span>
+                      <span className="block text-[12px] text-ink-3">
+                        {p.costState === "unknown" ? "Cost unknown" : p.costState === "none" ? "No cost" : `$${(p.costUsd ?? 0).toFixed(4)} est.`}
+                      </span>
                     </span>
                   </li>
                 ))}
@@ -412,7 +418,10 @@ export default async function OpsPage({ searchParams }: { searchParams: Promise<
           </Section>
         </div>
 
-        <Section title="Evaluation outcomes" description="Recorded evaluation spans, grouped by suite. Promptfoo runs from the command line and writes here when its endpoint is configured.">
+        <Section
+          title="Evaluation outcomes"
+          description="Recorded evaluation spans, grouped by suite. Promptfoo runs from the command line and writes here when its endpoint is configured."
+        >
           {s.evaluations.bySuite.length ? (
             <div className="panel overflow-x-auto">
               <table className="table-base">

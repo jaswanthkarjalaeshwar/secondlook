@@ -72,7 +72,11 @@ export default async function TracePage({ params }: { params: Promise<{ traceId:
           <Stat label="Cost" value={costUnknown ? "Unknown" : `$${cost.toFixed(4)}`} basis={costUnknown ? "A model in this trace has no price" : "Estimated"} />
           <Stat label="Agents" value={agents.length ? agents.join(", ") : "None"} />
         </dl>
-        {runId ? <p className="mt-3 text-[12.5px] text-ink-2">Session run: <span className="num">{runId}</span></p> : null}
+        {runId ? (
+          <p className="mt-3 text-[12.5px] text-ink-2">
+            Session run: <span className="num">{runId}</span>
+          </p>
+        ) : null}
       </PageHeader>
       <div className="px-6 py-7 lg:px-8">
         <div className="panel overflow-x-auto">

@@ -53,7 +53,11 @@ const generatedSchema = z.object({
   narrative: narrativeSchema.nullable(),
   errorCategory: z.string().nullable(),
 });
-const outputSchema = z.object({ scenario: z.custom<ScenarioInput>((v) => typeof v === "object" && v !== null), source: z.enum(["deterministic", "model"]), errorCategory: z.string().nullable() });
+const outputSchema = z.object({
+  scenario: z.custom<ScenarioInput>((v) => typeof v === "object" && v !== null),
+  source: z.enum(["deterministic", "model"]),
+  errorCategory: z.string().nullable(),
+});
 
 function buildAuthoringWorkflow(args: { trace: TraceCtx }) {
   const generate = createStep({
@@ -106,10 +110,7 @@ function buildAuthoringWorkflow(args: { trace: TraceCtx }) {
     },
   });
 
-  return createWorkflow({ id: "authoring.draft", inputSchema, outputSchema })
-    .then(generate)
-    .then(apply)
-    .commit();
+  return createWorkflow({ id: "authoring.draft", inputSchema, outputSchema }).then(generate).then(apply).commit();
 }
 
 export async function runAuthoringWorkflow(input: {

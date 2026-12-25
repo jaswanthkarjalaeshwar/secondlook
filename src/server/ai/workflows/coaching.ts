@@ -24,8 +24,7 @@ const RELIANCE_TEXT: Record<AssessmentResult["reliance"], string> = {
   appropriate_modification: "You kept what was right in the recommendation and changed what was not.",
 };
 
-const GRADE_LEAK =
-  /\b(score|scored|scoring|points|rubric)\b|\byou (passed|failed)\b|\b(pass|fail)(ed)? (the|this) (assessment|simulation|run|exercise)\b|\/\s*100\b/i;
+const GRADE_LEAK = /\b(score|scored|scoring|points|rubric)\b|\byou (passed|failed)\b|\b(pass|fail)(ed)? (the|this) (assessment|simulation|run|exercise)\b|\/\s*100\b/i;
 
 export function deterministicCoaching(result: AssessmentResult): Coaching & { source: "deterministic" } {
   const met = result.criteria.filter((c) => c.met);
@@ -148,11 +147,7 @@ function buildCoachingWorkflow(args: { trace: TraceCtx; scenarioTitle: string })
     },
   });
 
-  return createWorkflow({ id: "coaching.note", inputSchema: workflowInput, outputSchema })
-    .then(prepare)
-    .then(generate)
-    .then(compose)
-    .commit();
+  return createWorkflow({ id: "coaching.note", inputSchema: workflowInput, outputSchema }).then(prepare).then(generate).then(compose).commit();
 }
 
 export async function runCoachingWorkflow(input: {

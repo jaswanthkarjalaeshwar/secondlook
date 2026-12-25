@@ -93,23 +93,45 @@ export async function appendSessionTurn(args: {
 
 export async function countConversationTurns(orgId: string, userId: string): Promise<number> {
   const db = await getDb();
-  const runs = await db.select({ id: schema.runs.id }).from(schema.runs).where(and(eq(schema.runs.orgId, orgId), eq(schema.runs.userId, userId)));
+  const runs = await db
+    .select({ id: schema.runs.id })
+    .from(schema.runs)
+    .where(and(eq(schema.runs.orgId, orgId), eq(schema.runs.userId, userId)));
   if (runs.length === 0) return 0;
   const [row] = await db
     .select({ n: count() })
     .from(schema.chatMessages)
-    .where(and(eq(schema.chatMessages.orgId, orgId), inArray(schema.chatMessages.runId, runs.map((r) => r.id))));
+    .where(
+      and(
+        eq(schema.chatMessages.orgId, orgId),
+        inArray(
+          schema.chatMessages.runId,
+          runs.map((r) => r.id),
+        ),
+      ),
+    );
   return row.n;
 }
 
 /** Deletes every stored conversation turn for one learner in one organization. Used by privacy deletion. */
 export async function forgetConversationMemory(orgId: string, userId: string): Promise<number> {
   const db = await getDb();
-  const runs = await db.select({ id: schema.runs.id }).from(schema.runs).where(and(eq(schema.runs.orgId, orgId), eq(schema.runs.userId, userId)));
+  const runs = await db
+    .select({ id: schema.runs.id })
+    .from(schema.runs)
+    .where(and(eq(schema.runs.orgId, orgId), eq(schema.runs.userId, userId)));
   if (runs.length === 0) return 0;
   const rows = await db
     .delete(schema.chatMessages)
-    .where(and(eq(schema.chatMessages.orgId, orgId), inArray(schema.chatMessages.runId, runs.map((r) => r.id))))
+    .where(
+      and(
+        eq(schema.chatMessages.orgId, orgId),
+        inArray(
+          schema.chatMessages.runId,
+          runs.map((r) => r.id),
+        ),
+      ),
+    )
     .returning({ id: schema.chatMessages.id });
   return rows.length;
 }

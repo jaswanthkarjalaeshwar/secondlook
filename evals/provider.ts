@@ -35,7 +35,13 @@ export default class CoworkerProvider {
     // Evaluations must not write to an application database.
     process.env.TRACE_SINK = "off";
     let output = "";
-    const stream = streamChat({ agent: "coworker", promptVersion: COWORKER_PROMPT_VERSION, messages, trace: { traceId: "eval".padEnd(32, "0"), orgId: null }, maxOutputTokens: 400 });
+    const stream = streamChat({
+      agent: "coworker",
+      promptVersion: COWORKER_PROMPT_VERSION,
+      messages,
+      trace: { traceId: "eval".padEnd(32, "0"), orgId: null },
+      maxOutputTokens: 400,
+    });
     let step = await stream.next();
     while (!step.done) {
       if ("delta" in step.value) output += step.value.delta;

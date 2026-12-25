@@ -163,11 +163,7 @@ function otelAttributes(input: Omit<SpanInput, "startedAt" | "durationMs">, id: 
 
 function applyOtel(span: Span, input: Omit<SpanInput, "startedAt" | "durationMs">, id: string, attrs: Attrs) {
   span.setAttributes(otelAttributes(input, id, attrs));
-  span.setStatus(
-    input.status === "ok"
-      ? { code: SpanStatusCode.OK }
-      : { code: SpanStatusCode.ERROR, message: input.errorCategory ? `error: ${input.errorCategory}` : "error" },
-  );
+  span.setStatus(input.status === "ok" ? { code: SpanStatusCode.OK } : { code: SpanStatusCode.ERROR, message: input.errorCategory ? `error: ${input.errorCategory}` : "error" });
 }
 
 async function writeRow(id: string, input: SpanInput, attrs: Attrs) {

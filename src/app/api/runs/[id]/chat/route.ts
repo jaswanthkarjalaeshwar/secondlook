@@ -96,8 +96,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
             timeline: buildTimeline(def, await listEvents(db, id, actor.orgId), false),
           });
         } catch {
-          if (full)
-            await appendSessionTurn({ orgId: actor.orgId, runId: id, role: "assistant", text: full, meta: { mode: "interrupted" }, traceId: run.traceId }).catch(() => {});
+          if (full) await appendSessionTurn({ orgId: actor.orgId, runId: id, role: "assistant", text: full, meta: { mode: "interrupted" }, traceId: run.traceId }).catch(() => {});
           if (!req.signal.aborted) send({ type: "error", message: "The reply was interrupted. Your question was recorded; ask again to continue." });
         } finally {
           controller.close();

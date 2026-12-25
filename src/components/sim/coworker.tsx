@@ -195,7 +195,8 @@ function Degraded() {
   const reason = custom.errorCategory ? (DEGRADED_REASON[custom.errorCategory] ?? "the live model did not answer") : "the live model did not answer";
   return (
     <p className="mt-2 rounded-[6px] bg-warn-soft px-2.5 py-1.5 text-[12.5px] text-[oklch(0.38_0.1_70)]" role="status">
-      Degraded reply: {reason}. {custom.cites?.length ? "This is the authored fallback." : "The text above is what arrived before the interruption."} Ask again to retry the live model.
+      Degraded reply: {reason}. {custom.cites?.length ? "This is the authored fallback." : "The text above is what arrived before the interruption."} Ask again to retry the live
+      model.
     </p>
   );
 }
