@@ -12,7 +12,7 @@ import { appendSessionTurn, countConversationTurns, loadSessionMemory, purgeConv
 import { replay, type RunState, type SimEvent } from "@/server/sim/engine";
 import { reviewData } from "@/server/sim/review";
 import { lifecyclePhase } from "@/server/sim/protocol";
-import { dispatch, forkRun, getOwnRun, getRunForReview, listEvents, markReviewed, regrade, restartRun, startRun } from "@/server/sim/service";
+import { dispatch, forkRun, getOwnRun, getRunForReview, listEvents, loadDefinition, markReviewed, regrade, restartRun, startRun } from "@/server/sim/service";
 
 /**
  * Integration tests against a real PostgreSQL engine (PGlite, in memory) with the full demo seed.
@@ -158,6 +158,25 @@ describe("tenant isolation", () => {
 });
 
 describe("running a simulation", () => {
+  it("records every command when several arrive at the same moment, and a repeated one only once", async () => {
+    const run = await startRun(actors.finance, await scenarioId("org_atlas", "fin-vendor-payment-180k"), "practice");
+    const def = await loadDefinition(await getDb(), run.scenarioVersionId, actors.finance.orgId);
+    const docs = def.artifacts.filter((a) => !a.visibleWhen).slice(0, 4);
+    expect(docs.length).toBeGreaterThan(2);
+    const same = id();
+    await Promise.all([
+      ...docs.map((a) => dispatch(actors.finance, run.id, { type: "view", artifactId: a.id }, id())),
+      dispatch(actors.finance, run.id, { type: "ask", topics: [] }, same),
+      dispatch(actors.finance, run.id, { type: "ask", topics: [] }, same),
+    ]);
+    const events = await listEvents(await getDb(), run.id, actors.finance.orgId);
+    expect(events.map((e) => e.seq)).toEqual(events.map((_, i) => i + 1));
+    expect(events.filter((e) => e.event.type === "artifact.viewed")).toHaveLength(docs.length);
+    const stored = (await getOwnRun(actors.finance, run.id)).state as RunState;
+    expect([...stored.viewed].sort()).toEqual(docs.map((d) => d.id).sort());
+    expect(replay(events.map((e) => e.event as SimEvent))).toEqual(stored);
+  });
+
   it("persists every event, is idempotent on command id, and replays to the stored state", async () => {
     const run = await startRun(actors.finance, await scenarioId("org_atlas", "fin-vendor-payment-180k"), "practice");
     const first = id();

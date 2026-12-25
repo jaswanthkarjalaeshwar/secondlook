@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { exportMyData, forgetMemory } from "@/app/actions";
+import { ask } from "@/components/ui/confirm";
 
 export function PrivacyControls({ notes, conversationTurns }: { notes: number; conversationTurns: number }) {
   const [msg, setMsg] = useState<string | null>(null);
@@ -32,8 +33,14 @@ export function PrivacyControls({ notes, conversationTurns }: { notes: number; c
         type="button"
         className="btn btn-danger btn-sm"
         disabled={pending || !hasMemory}
-        onClick={() => {
-          if (confirm(`Clear your coaching notes and ${turns}? Your results and replays are kept; only the notes and chat transcripts are removed.`))
+        onClick={async () => {
+          if (
+            await ask({
+              title: `Clear your coaching notes and ${turns}?`,
+              body: "Your results and replays are kept. Only the notes and chat transcripts are removed.",
+              action: "Clear",
+            })
+          )
             start(async () => {
               const r = await forgetMemory();
               setMsg(r.ok ? (r.message ?? "Cleared.") : r.error);

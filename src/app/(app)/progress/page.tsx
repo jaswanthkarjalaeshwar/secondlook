@@ -55,7 +55,7 @@ export default async function ProgressPage() {
           <Stat
             label="Average score"
             value={runs.length ? Math.round((runs.reduce((n, r) => n + (r.score ?? 0), 0) / runs.length) * 10) / 10 : "None"}
-            basis={runs.length ? `Across ${runs.length} sessions` : undefined}
+            basis={runs.length ? `Across ${runs.length} ${runs.length === 1 ? "session" : "sessions"}` : undefined}
           />
           <Stat label="Sound reliance calls" value={runs.length ? `${sound} of ${runs.length}` : "None"} basis="Accepted, rejected or modified appropriately" />
           <Stat label="Well-calibrated confidence" value={runs.length ? `${calibrated} of ${runs.length}` : "None"} basis="Confidence matched the outcome" />

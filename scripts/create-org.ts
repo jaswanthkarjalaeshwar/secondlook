@@ -13,6 +13,9 @@ import { installScenarios } from "../src/server/db/seed";
 import { newId } from "../src/server/ids";
 import { VERTICAL_META, VERTICALS } from "../src/server/sim/definition";
 
+// A real installation does not want the fictional demo company next to its own data.
+process.env.SEED_DEMO ??= "0";
+
 async function main() {
   const parsed = z.tuple([z.string().trim().min(2).max(80), z.string().trim().min(2).max(120), z.email().max(200)]).safeParse(process.argv.slice(2, 5));
   if (!parsed.success) throw new Error('Usage: pnpm org:create "Organization name" "Administrator name" admin@example.com');

@@ -3,7 +3,7 @@
  * incidents, relationships between teams, products and accounts).
  *
  * Today this knowledge lives inside scenario definitions and `content/atlas.ts`, which is enough
- * for twelve self-contained scenarios. This interface is the seam for a temporal graph store such
+ * for self-contained scenarios. This interface is the seam for a temporal graph store such
  * as Graphiti once cross-scenario continuity needs queries like "what was the refund policy on
  * the date of this incident". See docs/adr/0004 for when that becomes worth a graph database.
  *

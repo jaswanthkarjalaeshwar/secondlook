@@ -54,7 +54,7 @@ export async function purgeExpired(now = new Date()): Promise<PurgeCounts> {
 /**
  * Removes everything a person produced: sessions, event logs, results, chat, coaching notes,
  * traces and saved prompts. Assignments go back to "assigned", so completion rates stay true.
- * With `account`, the profile is also anonymised and closed. The row itself stays, because
+ * With `account`, the profile is also anonymized and closed. The row itself stays, because
  * published scenarios and assignments refer to their author and an audit trail must not break.
  */
 export async function eraseLearnerData(actor: Actor, userId: string, opts: { account: boolean }) {

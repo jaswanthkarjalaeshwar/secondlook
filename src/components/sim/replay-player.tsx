@@ -95,7 +95,7 @@ export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: D
             <form action={exploreFrom} className="mt-5 border-t border-line pt-4">
               <input type="hidden" name="runId" value={explore.runId} />
               <input type="hidden" name="seq" value={Math.min(active, explore.lastSeq)} />
-              <button type="submit" className="btn btn-secondary btn-sm">
+              <button type="submit" className="btn btn-secondary btn-sm !h-auto min-h-[30px] !whitespace-normal py-1.5 text-left leading-snug">
                 {active > explore.lastSeq ? "Explore an alternative from just before the decision" : "Explore an alternative from this step"}
               </button>
               <p className="mt-1.5 max-w-[62ch] text-[12.5px] text-ink-2">

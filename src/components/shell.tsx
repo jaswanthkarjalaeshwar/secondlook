@@ -33,6 +33,7 @@ import type { ShellContext } from "@/server/learner/shell";
 import { AppearancePicker } from "./ui/appearance";
 import { Avatar, Mark } from "./ui/basics";
 import { Bar } from "./ui/charts";
+import { Sheet } from "@/components/ui/sheet";
 
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; group: "Work" | "Manage" | "Operate" | "Company"; shortcut?: string };
 export type PaletteItem = { href: string; label: string; hint: string };
@@ -90,12 +91,12 @@ function Palette({ open, setOpen, items }: { open: boolean; setOpen: (v: boolean
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
-        <Dialog.Content className="sheet top-[14vh] w-[min(600px,calc(100vw-32px))] !overflow-hidden" aria-describedby={undefined}>
+        <Sheet className="sheet top-[14vh] w-[min(600px,calc(100vw-32px))] !overflow-hidden" aria-describedby={undefined}>
           <Dialog.Title className="sr-only">Search and go to</Dialog.Title>
           <Command label="Search">
             <div className="flex items-center gap-3 border-b border-line px-5">
               <Search size={18} className="text-ink-3" aria-hidden="true" />
-              <Command.Input autoFocus placeholder="Search pages and simulations" className="h-14 w-full bg-transparent text-[17px] outline-none placeholder:text-ink-3" />
+              <Command.Input placeholder="Search pages and simulations" className="h-14 w-full bg-transparent text-[17px] outline-none placeholder:text-ink-3" />
             </div>
             <Command.List className="max-h-[46vh] overflow-y-auto p-2">
               <Command.Empty className="px-3 py-8 text-center text-[14px] text-ink-2">Nothing matches that. Try a page name or a simulation title.</Command.Empty>
@@ -115,7 +116,7 @@ function Palette({ open, setOpen, items }: { open: boolean; setOpen: (v: boolean
               ))}
             </Command.List>
           </Command>
-        </Dialog.Content>
+        </Sheet>
       </Dialog.Portal>
     </Dialog.Root>
   );
@@ -381,7 +382,7 @@ export function Shell({
       <Dialog.Root open={drawer} onOpenChange={setDrawer}>
         <Dialog.Portal>
           <Dialog.Overlay className="scrim lg:hidden" />
-          <Dialog.Content className="slide-in fixed inset-y-0 left-0 z-[55] flex w-[288px] flex-col bg-ground shadow-float lg:hidden" aria-describedby={undefined}>
+          <Sheet className="slide-in fixed inset-y-0 left-0 z-[55] flex w-[288px] flex-col bg-ground shadow-float lg:hidden" aria-describedby={undefined}>
             <Dialog.Title className="flex items-center gap-2.5 px-6 pb-4 pt-6 text-[17px] font-semibold tracking-[-0.02em]">
               <Mark size={18} />
               SecondLook
@@ -390,7 +391,7 @@ export function Shell({
               <NavList nav={nav} pathname={pathname} onNavigate={() => setDrawer(false)} />
             </div>
             {org}
-          </Dialog.Content>
+          </Sheet>
         </Dialog.Portal>
       </Dialog.Root>
 
@@ -408,7 +409,7 @@ export function Shell({
       <Dialog.Root open={help} onOpenChange={setHelp}>
         <Dialog.Portal>
           <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="sheet top-[9vh] max-h-[82vh] w-[min(540px,calc(100vw-32px))] p-7" aria-describedby={undefined}>
+          <Sheet className="sheet top-[9vh] max-h-[82vh] w-[min(540px,calc(100vw-32px))] p-7" aria-describedby={undefined}>
             <Dialog.Title className="title-2">How SecondLook works</Dialog.Title>
             <ul className="mt-4 space-y-3 text-[14.5px] text-ink-2">
               <li>
@@ -446,7 +447,7 @@ export function Shell({
               ))}
             </dl>
             <Dialog.Close className="btn btn-primary mt-6 w-full">Done</Dialog.Close>
-          </Dialog.Content>
+          </Sheet>
         </Dialog.Portal>
       </Dialog.Root>
     </div>

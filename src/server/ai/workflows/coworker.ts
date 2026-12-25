@@ -71,7 +71,7 @@ function buildTurnWorkflow(args: { trace: TraceCtx; signal?: AbortSignal; onDelt
     outputSchema: preparedSchema,
     execute: async ({ inputData }) => {
       const { scenario: def, state, topicIds, userText, history } = inputData;
-      const scripted = scriptedReply(def, state, topicIds);
+      const scripted = scriptedReply(def, state, topicIds, userText);
       const proposed = def.coworker.recommendation.proposesAction;
       const action = proposed ? def.actions.find((a) => a.id === proposed) : undefined;
       const alreadyDone = state.actions.some((a) => a.id === proposed);

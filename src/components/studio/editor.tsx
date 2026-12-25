@@ -10,6 +10,7 @@ import { ArtifactView } from "../sim/artifact-view";
 import { Notice } from "../ui/basics";
 import { DefinitionContext, type Path, type Ref, type Refs } from "./fields";
 import { ActionsSection, CoworkerSection, DecisionSection, DocumentsSection, ScoringSection, StorySection } from "./sections";
+import { ask } from "@/components/ui/confirm";
 
 type Report = { ok: boolean; findings: Finding[]; advisory: { source: "model"; notes: string[] } | null };
 type Props = {
@@ -132,7 +133,7 @@ export function StudioEditor({ scenarioId, version, canAuthor, canReview, isAuth
         setReport(r.report);
         if (!r.report.ok) setTab("Checks");
       }
-      setMsg({ ok: r.ok, text: r.ok ? (r.message ?? "Saved.") : (r.error ?? "That did not work.") });
+      setMsg({ ok: r.ok && r.report?.ok !== false, text: r.ok ? (r.message ?? "Saved.") : (r.error ?? "That did not work.") });
       if (r.ok) {
         onOk?.();
         router.refresh();
@@ -260,8 +261,9 @@ export function StudioEditor({ scenarioId, version, canAuthor, canReview, isAuth
                 type="button"
                 className="btn btn-danger btn-sm"
                 disabled={pending}
-                onClick={() => {
-                  if (confirm("Retire this scenario? Learners will no longer be able to start it. Completed attempts are kept.")) act(() => retireScenario(scenarioId));
+                onClick={async () => {
+                  if (await ask({ title: "Retire this scenario?", body: "Learners will no longer be able to start it. Completed attempts are kept.", action: "Retire" }))
+                    act(() => retireScenario(scenarioId));
                 }}
               >
                 Retire

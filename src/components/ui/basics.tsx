@@ -136,7 +136,7 @@ export function Stat({ label, value, basis, tone }: { label: string; value: Reac
       <dt className="text-[13px] font-medium text-ink-2">{label}</dt>
       <dd
         className={clsx(
-          "num mt-1.5 truncate font-display text-[28px] font-semibold leading-tight tracking-[-0.024em]",
+          "num mt-1.5 break-words font-display text-[28px] font-semibold leading-tight tracking-[-0.024em]",
           tone === "good" && "text-good",
           tone === "warn" && "text-warn",
           tone === "bad" && "text-bad",

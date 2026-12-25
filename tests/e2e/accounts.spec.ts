@@ -93,6 +93,19 @@ test("a learner saves a prompt from a session, manages it, and uses it in anothe
   await page.reload();
   await expect(page.getByRole("list", { name: "Your prompts" }).getByRole("listitem").first()).toContainText("Your own checks");
 
+  // Deleting asks first. Escape keeps the prompt, and the keyboard returns to where it was.
+  const del = page.getByRole("button", { name: "Delete Argue the other side" });
+  await del.click();
+  const sheet = page.getByRole("alertdialog", { name: 'Delete "Argue the other side"?' });
+  await expect(sheet.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await accessible(page, "confirm sheet");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(del).toBeFocused();
+  await del.click();
+  await sheet.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Argue the other side" })).toHaveCount(0);
+
   await start("Rotating Keys Without Downtime");
   await page.getByRole("button", { name: "Saved prompts" }).click();
   await page.getByRole("menuitem", { name: /Your own checks/ }).click();

@@ -18,6 +18,8 @@ import {
   withdrawInvite,
 } from "@/app/actions";
 import { Avatar, Field, fmtDate, VERTICAL_LABEL } from "./ui/basics";
+import { ask } from "@/components/ui/confirm";
+import { Sheet } from "@/components/ui/sheet";
 
 type Person = {
   id: string;
@@ -395,7 +397,15 @@ export function PeopleTable({
                                       type="button"
                                       className="btn btn-danger btn-sm"
                                       disabled={pending}
-                                      onClick={() => confirm(`Cancel the invitation for ${u.name}?`) && run(() => withdrawInvite(u.id))}
+                                      onClick={async () => {
+                                        const yes = await ask({
+                                          title: `Cancel the invitation for ${u.name}?`,
+                                          body: "The link stops working. You can invite them again later.",
+                                          action: "Cancel invitation",
+                                          keep: "Keep it",
+                                        });
+                                        if (yes) run(() => withdrawInvite(u.id));
+                                      }}
                                     >
                                       Cancel invitation
                                     </button>
@@ -443,21 +453,21 @@ export function PeopleTable({
       <Dialog.Root open={!!sheet} onOpenChange={(o) => !o && setSheet(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="sheet top-[10vh] w-[min(560px,calc(100vw-32px))] p-6" aria-describedby={undefined}>
+          <Sheet className="sheet top-[10vh] w-[min(560px,calc(100vw-32px))] p-6" aria-describedby={undefined}>
             <Dialog.Title className="title-2 mb-5">{sheet === "invite" ? "Invite someone" : sheet?.purpose === "reset" ? "Password link" : "Invitation ready"}</Dialog.Title>
             {sheet === "invite" ? (
               <InviteForm roles={grantable} departments={departments} onLink={setSheet} />
             ) : sheet ? (
               <LinkCard link={sheet} onDone={() => setSheet(null)} />
             ) : null}
-          </Dialog.Content>
+          </Sheet>
         </Dialog.Portal>
       </Dialog.Root>
 
       <Dialog.Root open={!!erase} onOpenChange={(o) => !o && setErase(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="sheet top-[16vh] w-[min(500px,calc(100vw-32px))] p-6">
+          <Sheet className="sheet top-[16vh] w-[min(500px,calc(100vw-32px))] p-6">
             <Dialog.Title className="title-2">Erase data for {erase?.name}</Dialog.Title>
             <Dialog.Description className="mt-2 text-ink-2">
               This removes every session, result, conversation, coaching note and saved prompt. It cannot be undone. If they asked for a copy, let them download it from Settings
@@ -467,7 +477,7 @@ export function PeopleTable({
               {(
                 [
                   [false, "Erase their data", "The account stays. Assigned work goes back to not started."],
-                  [true, "Erase their data and close the account", "The profile is anonymised and they can no longer sign in."],
+                  [true, "Erase their data and close the account", "The profile is anonymized and they can no longer sign in."],
                 ] as const
               ).map(([account, title, note]) => (
                 <button
@@ -490,7 +500,7 @@ export function PeopleTable({
             <div className="mt-5 flex justify-end">
               <Dialog.Close className="btn btn-secondary">Cancel</Dialog.Close>
             </div>
-          </Dialog.Content>
+          </Sheet>
         </Dialog.Portal>
       </Dialog.Root>
     </div>

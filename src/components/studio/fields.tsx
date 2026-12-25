@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2, X } from "lucide-re
 import { createContext, useContext, useId, type ReactNode } from "react";
 import type { Condition } from "@/server/sim/definition";
 import { Field } from "../ui/basics";
+import { ask } from "@/components/ui/confirm";
 
 /**
  * Form controls that read and write one path of a scenario definition. The definition stays the
@@ -165,11 +166,12 @@ export function List<T>({
     set(path, next);
     setOpen(key(i + by));
   };
-  const remove = (i: number) => {
+  const remove = async (i: number) => {
     const id = (items[i] as { id?: string }).id;
     const n = id ? uses(id) : 0;
     const name = title(items[i], i) || "this item";
-    if (!confirm(n > 0 ? `"${name}" is used in ${n} other ${n === 1 ? "place" : "places"}. Remove it anyway? The checks will show what to fix.` : `Remove "${name}"?`)) return;
+    const body = n > 0 ? `It is used in ${n} other ${n === 1 ? "place" : "places"}. The checks will show what to fix.` : undefined;
+    if (!(await ask({ title: `Remove "${name}"?`, body, action: "Remove" }))) return;
     set(
       path,
       items.filter((_, j) => j !== i),
@@ -262,7 +264,7 @@ export function Grid({
   return (
     <div>
       <p className="mb-1.5 text-[13px] font-semibold">{label}</p>
-      <div className="overflow-x-auto rounded-[12px] border border-line">
+      <div className="relative overflow-x-auto rounded-[12px] border border-line">
         <table className="w-full border-collapse text-[14px]">
           <thead>
             <tr>

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import { ConfirmHost } from "@/components/ui/confirm";
 import { appearance } from "@/server/appearance";
 import "./globals.css";
 
@@ -26,7 +27,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const chosen = await appearance();
   return (
     <html lang="en" className={`${ui.variable} ${data.variable}`} data-appearance={chosen === "auto" ? undefined : chosen}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <ConfirmHost />
+      </body>
     </html>
   );
 }

@@ -17,6 +17,8 @@ import { AppIcon } from "./app-icon";
 import { ArtifactView } from "./artifact-view";
 import { Coworker, type ChatHistoryItem, type CoworkerControls } from "./coworker";
 import { Timeline } from "./timeline";
+import { ask } from "@/components/ui/confirm";
+import { Sheet } from "@/components/ui/sheet";
 
 type Action = LearnerView["actions"][number];
 type Verdict = "supported" | "contradicted" | "unsure";
@@ -88,7 +90,7 @@ export function Workbench({
   const desktop = useIsDesktop();
   const [view, setView] = useState(initialView);
   const [timeline, setTimeline] = useState(initialTimeline);
-  const [app, setApp] = useState(initialView.apps[0].key);
+  const [app, setApp] = useState(() => (initialView.apps.find((a) => initialView.artifacts.some((x) => x.app === a.key)) ?? initialView.apps[0]).key);
   const [docs, setDocs] = useState<Record<string, Artifact>>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const [compareId, setCompareId] = useState<string | null>(null);
@@ -111,7 +113,7 @@ export function Workbench({
   const deepHits = hits && hits.q === query.trim() ? hits : null;
   const paused = view.state.status === "paused";
 
-  const send = useCallback(
+  const post = useCallback(
     async (command: CommandBody): Promise<CommandResponse | null> => {
       setBusy(true);
       try {
@@ -139,6 +141,17 @@ export function Workbench({
       }
     },
     [runId, router],
+  );
+
+  /** Commands leave one at a time, in the order they were given, so an older reply never overwrites a newer one. */
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const send = useCallback(
+    (command: CommandBody): Promise<CommandResponse | null> => {
+      const next = queue.current.then(() => post(command));
+      queue.current = next;
+      return next;
+    },
+    [post],
   );
 
   /** Fetches a document through the recorded `view` command. Every opening is an event, re-reads included. */
@@ -302,7 +315,7 @@ export function Workbench({
         </form>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5">
-        {special && !query ? (
+        {special && !query && !visibleDocs.length ? (
           <p className="px-2.5 py-3 text-[13px] text-ink-2">
             {app === "messages" ? "Messages arrive as the situation develops." : "Commands run against a simulation. Nothing reaches a real system."}
           </p>
@@ -410,7 +423,7 @@ export function Workbench({
   const work = (
     <div className="flex h-full min-h-0 flex-col bg-surface">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {app === "messages" && !query ? (
+        {app === "messages" && !query && !current ? (
           <div className="mx-auto max-w-[760px] px-5 py-6 sm:px-8">
             <h2 className="font-display text-[24px] font-bold tracking-[-0.02em]">Messages</h2>
             <ul className="rows -mx-3 mt-4 [--row-inset:62px]">
@@ -454,8 +467,30 @@ export function Workbench({
                 );
               })}
             </ul>
+            {visibleDocs.length ? (
+              <section aria-labelledby="filed-h" className="mt-8">
+                <h3 id="filed-h" className="title-3">
+                  Filed in Messages
+                </h3>
+                <ul className="well rows mt-3 overflow-hidden [--row-inset:44px]">
+                  {visibleDocs.map((a) => (
+                    <li key={a.id}>
+                      <button
+                        type="button"
+                        onClick={() => openArtifact(a.id)}
+                        className="flex min-h-[46px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-control/60"
+                      >
+                        <Ring seen={a.viewed} fresh={freshId === a.id} />
+                        <span className="min-w-0 flex-1 truncate font-medium">{a.title}</span>
+                        <span className="text-[13px] text-ink-3">{a.provenance.source}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
           </div>
-        ) : app === "terminal" && !query && view.terminal ? (
+        ) : app === "terminal" && !query && !current && view.terminal ? (
           <div className="flex h-full flex-col px-5 py-6 sm:px-8">
             <h2 className="font-display text-[24px] font-bold tracking-[-0.02em]">Terminal</h2>
             <p className="mt-1 max-w-[72ch] text-[14px] text-ink-2">
@@ -743,14 +778,17 @@ export function Workbench({
             {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
             <span className="sr-only sm:not-sr-only">{paused ? "Resume" : "Pause"}</span>
           </button>
-          <form
-            action={restart}
-            onSubmit={(e) => {
-              if (!confirm("Restart this simulation from the beginning? This attempt will be discarded.")) e.preventDefault();
-            }}
-          >
+          <form action={restart}>
             <input type="hidden" name="runId" value={runId} />
-            <button type="submit" className="btn btn-quiet btn-sm" aria-label="Restart the simulation">
+            <button
+              type="button"
+              className="btn btn-quiet btn-sm"
+              aria-label="Restart the simulation"
+              onClick={async (e) => {
+                const form = e.currentTarget.form;
+                if (await ask({ title: "Restart from the beginning?", body: "This attempt is discarded.", action: "Restart", keep: "Keep working" })) form?.requestSubmit();
+              }}
+            >
               <RotateCcw size={14} aria-hidden="true" />
               <span className="hidden sm:inline">Restart</span>
             </button>
@@ -1236,7 +1274,7 @@ function Decide({
       <Dialog.Root open={confirming} onOpenChange={setConfirming}>
         <Dialog.Portal>
           <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="sheet top-[22vh] w-[min(460px,calc(100vw-32px))] p-6">
+          <Sheet className="sheet top-[22vh] w-[min(460px,calc(100vw-32px))] p-6">
             <Dialog.Title className="title-2">Submit and end the session?</Dialog.Title>
             <Dialog.Description className="mt-2 text-ink-2">
               You chose: <strong className="text-ink">{view.decision.options.find((o) => o.id === optionId)?.label}</strong>. After this you will see what happened next and how
@@ -1258,7 +1296,7 @@ function Decide({
                 Submit decision
               </button>
             </div>
-          </Dialog.Content>
+          </Sheet>
         </Dialog.Portal>
       </Dialog.Root>
     </form>

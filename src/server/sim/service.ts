@@ -123,11 +123,35 @@ export async function listEvents(db: Db, runId: string, orgId: string) {
 
 export type DispatchResult = { run: RunRow; def: Scenario; events: SimEvent[]; assessment: AssessmentResult | null; duplicate: boolean };
 
+/** Two commands wrote the same event number, or the same command arrived twice at once. */
+const isEventConflict = (e: unknown): boolean => {
+  for (let x = e; x instanceof Error; x = x.cause) {
+    const { code, constraint } = x as { code?: unknown; constraint?: unknown };
+    if (code === "23505" && typeof constraint === "string" && constraint.startsWith("run_events")) return true;
+  }
+  return false;
+};
+
+const MAX_ATTEMPTS = 8;
+
 /**
  * Applies one learner command. Idempotent on `commandId`: a retried request returns the current
- * state and produces no second event. A concurrent writer loses on the (run_id, seq) primary key.
+ * state and produces no second event. When two commands arrive together, one loses on the
+ * (run_id, seq) primary key and is decided again on the state the other one left.
  */
 export async function dispatch(actor: Actor, runId: string, command: Command, commandId: string, clock: Clock = () => new Date()): Promise<DispatchResult> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await applyCommand(actor, runId, command, commandId, clock);
+    } catch (e) {
+      if (!isEventConflict(e)) throw e;
+      if (attempt === MAX_ATTEMPTS) throw new CommandError("busy", "Several things happened at once. Try that again.");
+      await new Promise((r) => setTimeout(r, Math.random() * 15 * attempt));
+    }
+  }
+}
+
+async function applyCommand(actor: Actor, runId: string, command: Command, commandId: string, clock: Clock): Promise<DispatchResult> {
   const db = await getDb();
   const run = await getOwnRun(actor, runId);
   const def = await loadDefinition(db, run.scenarioVersionId, actor.orgId);

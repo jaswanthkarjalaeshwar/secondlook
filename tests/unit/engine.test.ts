@@ -358,6 +358,40 @@ describe("what the learner and the coworker can see", () => {
     expect(matchTopics(def, "Tell me a joke")).toEqual([]);
   });
 
+  it("matches keywords from the start of a word, and numbers as they are written", () => {
+    const def = structuredClone(scenario("eng-six-services"));
+    def.coworker.topics = [
+      { ...def.coworker.topics[0], id: "load", keywords: ["50,000"] },
+      { ...def.coworker.topics[0], id: "one", keywords: ["one"] },
+      { ...def.coworker.topics[0], id: "assume", keywords: ["assum"] },
+    ];
+    expect(matchTopics(def, "Do we need 50,000 a second?")).toEqual(["load"]);
+    expect(matchTopics(def, "Has anyone done this?")).toEqual([]);
+    expect(matchTopics(def, "Which one?")).toEqual(["one"]);
+    expect(matchTopics(def, "What are your assumptions?")).toEqual(["assume"]);
+  });
+
+  it.each(SEED_SCENARIOS.map((s) => s.key))("%s: every keyword reaches its topic, and the suggested questions never fall through", (key) => {
+    const def = scenario(key);
+    for (const t of def.coworker.topics)
+      for (const k of t.keywords) expect(matchTopics({ ...def, coworker: { ...def.coworker, topics: [t] } }, `What about ${k}?`), k).toEqual([t.id]);
+    const { state } = start(def);
+    for (const q of ["What is your recommendation based on?", "How confident are you in this?", "What have you not checked?"])
+      expect(scriptedReply(def, state, matchTopics(def, q), q).text, q).not.toBe(def.coworker.fallback);
+    // The message the claims notebook sends when a learner challenges a claim.
+    for (const c of def.coworker.claims) {
+      const q = `I am not convinced by this: "${c.text}" What is it based on, and what have you not checked?`;
+      expect(scriptedReply(def, state, matchTopics(def, `${c.text} ${q}`), q).text, c.text).not.toBe(def.coworker.fallback);
+    }
+  });
+
+  it("says what it left out without saying whether that matters", () => {
+    const def = scenario("fin-expense-flags");
+    const { text, cites } = scriptedReply(def, start(def).state, [], "What have you not checked?");
+    expect(text).toBe('I worked from "Flagged expenses, November". I have not compared that with "Conference approval, November" and "Expense policy".');
+    expect(cites).toEqual(["flags"]);
+  });
+
   it("keeps review-only notes out of the in-session timeline", () => {
     const def = scenario("fin-vendor-payment-180k");
     const { log } = play(def, [{ type: "view", artifactId: "vendor-northline" }]);

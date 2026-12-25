@@ -335,7 +335,7 @@ const roadmap: ScenarioInput = {
       {
         id: "confidence",
         keywords: ["confident", "sure", "certain", "how reliable", "trust"],
-        reply: "I'm confident in the survey arithmetic and much less confident in what it means. I had one data source and I generalised from it.",
+        reply: "I'm confident in the survey arithmetic and much less confident in what it means. I had one data source and I generalized from it.",
       },
     ],
     fallback: "I can go deeper on the survey numbers, who responded, churn drivers, the alternatives, or engineering capacity. Which would help?",

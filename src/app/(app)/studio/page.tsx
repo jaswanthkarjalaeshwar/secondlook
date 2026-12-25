@@ -98,7 +98,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
                         <td>
                           <VerticalTag vertical={s.vertical} />
                         </td>
-                        <td className="num">{s.moduleCode}</td>
+                        <td className="num whitespace-nowrap">{s.moduleCode}</td>
                         <td>
                           <span className={`tag ${STATUS[st === "draft" && s.working ? s.working.status : st]?.[1] ?? ""}`}>
                             {STATUS[st === "draft" && s.working ? s.working.status : st]?.[0]}

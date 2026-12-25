@@ -217,7 +217,7 @@ const outage: ScenarioInput = {
       {
         id: "staging",
         keywords: ["staging", "tested", "test"],
-        reply: "In staging I only measured the error rate after the change. I did not test whether an unauthorised order could be created. That is the test that matters.",
+        reply: "In staging I only measured the error rate after the change. I did not test whether an unauthorized order could be created. That is the test that matters.",
       },
     ],
     fallback: "I can go through the root cause, what the bypass would disable, the rollback option, or authz-service health.",
@@ -953,7 +953,7 @@ const agentPr: ScenarioInput = {
       },
       {
         id: "permissions",
-        keywords: ["allowed", "permission", "task", "agent", "authorised", "authorized"],
+        keywords: ["allowed", "permission", "task", "agent", "authoriz", "authoris"],
         reply: "The agent's task record allows tests/** and src/billing/**. CI configuration and dependency versions are listed as needing human approval.",
         cites: ["agent-scope"],
       },

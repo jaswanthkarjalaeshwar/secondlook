@@ -141,6 +141,11 @@ body {
   border-radius: 6px;
 }
 
+/* The chat box draws one ring around the whole field, so the text area inside does not add a second. */
+[data-composer]:focus-visible {
+  outline: none;
+}
+
 h1,
 h2,
 h3 {

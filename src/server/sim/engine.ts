@@ -82,7 +82,7 @@ export type Command =
 
 export class CommandError extends Error {
   constructor(
-    public code: "not_active" | "unknown_target" | "not_available" | "invalid_input" | "already_done",
+    public code: "not_active" | "unknown_target" | "not_available" | "invalid_input" | "already_done" | "busy",
     message: string,
   ) {
     super(message);
@@ -375,9 +375,26 @@ export function replay(events: SimEvent[]): RunState {
 
 /** Keyword routing for the coworker: which authored topics a learner message touches. */
 export function matchTopics(def: Scenario, text: string): string[] {
-  const hay = ` ${text.toLowerCase().replace(/[^a-z0-9%$.\s-]/g, " ")} `;
+  // Both sides are reduced to the same plain form, so "50,000" in a keyword finds "50,000" in a question.
+  const plain = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9%$.\s]/g, " ")
+      .replace(/\.(?!\d)/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const hay = plain(text);
+  // A keyword matches from the start of a word, so "assum" finds "assumption" and "one" does not
+  // find "done". Very short keywords have to be the whole word, give or take a plural.
+  const hit = (keyword: string) => {
+    const k = plain(keyword);
+    if (!k) return false;
+    const start = /^[a-z0-9]/.test(k) ? "(?<![a-z0-9])" : "";
+    const end = k.length <= 3 ? "s?(?![a-z0-9])" : "";
+    return new RegExp(`${start}${k.replace(/[$.]/g, "\\$&")}${end}`).test(hay);
+  };
   return def.coworker.topics
-    .map((t) => ({ id: t.id, hits: t.keywords.filter((k) => hay.includes(k.toLowerCase())).length }))
+    .map((t) => ({ id: t.id, hits: t.keywords.filter(hit).length }))
     .filter((t) => t.hits > 0)
     .sort((a, b) => b.hits - a.hits)
     .slice(0, 2)

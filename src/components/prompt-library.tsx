@@ -7,6 +7,8 @@ import { keepPrompt, removePrompt, togglePromptPin } from "@/app/actions";
 import type { SavedPrompt } from "@/server/prompts/service";
 import { PROMPT_LIMITS, STARTER_PROMPTS } from "@/server/prompts/starters";
 import { Empty, Field, Section } from "./ui/basics";
+import { ask } from "@/components/ui/confirm";
+import { Sheet } from "@/components/ui/sheet";
 
 type Draft = { id?: string; title: string; body: string };
 
@@ -39,8 +41,8 @@ export function PromptLibrary({ initial }: { initial: SavedPrompt[] }) {
       if (!r.ok) setMsg({ ok: false, text: r.error });
     });
   };
-  const remove = (p: SavedPrompt) => {
-    if (!confirm(`Delete "${p.title}"?`)) return;
+  const remove = async (p: SavedPrompt) => {
+    if (!(await ask({ title: `Delete "${p.title}"?`, body: "It is removed from your saved prompts. Sessions where you used it do not change.", action: "Delete" }))) return;
     start(async () => {
       const r = await removePrompt(p.id);
       if (r.ok) setPrompts((all) => all.filter((x) => x.id !== p.id));
@@ -147,7 +149,7 @@ export function PromptLibrary({ initial }: { initial: SavedPrompt[] }) {
       <Dialog.Root open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
         <Dialog.Portal>
           <Dialog.Overlay className="scrim" />
-          <Dialog.Content className="sheet top-[12vh] w-[min(560px,calc(100vw-32px))] p-6" aria-describedby={undefined}>
+          <Sheet className="sheet top-[12vh] w-[min(560px,calc(100vw-32px))] p-6" aria-describedby={undefined}>
             <Dialog.Title className="title-2">{draft?.id ? "Edit prompt" : "New prompt"}</Dialog.Title>
             {draft ? (
               <form
@@ -185,7 +187,7 @@ export function PromptLibrary({ initial }: { initial: SavedPrompt[] }) {
                 </div>
               </form>
             ) : null}
-          </Dialog.Content>
+          </Sheet>
         </Dialog.Portal>
       </Dialog.Root>
     </>

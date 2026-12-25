@@ -48,7 +48,7 @@ export async function* coworkerReply(args: {
   trace: TraceCtx;
   signal?: AbortSignal;
 }): AsyncGenerator<{ delta: string }, CoworkerReply, void> {
-  const fallback = scriptedReply(args.def, args.state, args.topicIds);
+  const fallback = scriptedReply(args.def, args.state, args.topicIds, args.userText);
   const queue = deltaQueue();
   let produced = false;
 

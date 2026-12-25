@@ -5,6 +5,7 @@ import { COMPETENCIES } from "@/server/content/competencies";
 import { VERTICAL_APPS, type Action, type Artifact, type Scenario, type Vertical } from "@/server/sim/definition";
 import { Section } from "../ui/basics";
 import { freshId, Grid, List, Many, Num, Pick, Text, useDef, When, Words, type Path } from "./fields";
+import { ask } from "@/components/ui/confirm";
 
 type Options = readonly (readonly [string, string])[];
 type Character = Scenario["characters"][number];
@@ -501,9 +502,10 @@ export function DocumentsSection() {
                   id={`st-${p.join("-")}-kind`}
                   className="field"
                   value={a.kind}
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const kind = e.target.value as Artifact["kind"];
-                    if (JSON.stringify(a.body) !== JSON.stringify(BLANK[a.kind]) && !confirm("Changing the type clears what this document contains. Continue?")) return;
+                    const empty = JSON.stringify(a.body) === JSON.stringify(BLANK[a.kind]);
+                    if (!empty && !(await ask({ title: "Change the type?", body: "This clears what the document contains now.", action: "Change and clear" }))) return;
                     set(p, { ...a, kind, body: BLANK[kind] });
                   }}
                 >
