@@ -158,16 +158,6 @@ SecondLook sends no emails. It shows you the link and you pass it on. The same g
 
 Use a real PostgreSQL for this. [RUNBOOK.md](RUNBOOK.md) has the full list.
 
-## What is not finished
-
-* **The AI coworker is hardly tested with a real model.** It ran once with a real DeepSeek key and it worked. But nobody has checked its answers in every task. All automatic tests use the script.
-* **No expert has read the 60 short tasks.** They pass every automatic check. But somebody who knows finance should read the finance tasks and so on.
-* Nobody outside has tried it yet. So I do not know if people really get better with it.
-* Your written reasons are stored and shown but they do not count for the score. This is on purpose.
-* There is no company login and no second factor for the password.
-
-The full list is in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
-
 ## For technical readers
 
 Next.js 16 and TypeScript and PostgreSQL with Drizzle. On your computer PostgreSQL runs inside the app through PGlite.
