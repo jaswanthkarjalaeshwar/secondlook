@@ -1,106 +1,171 @@
 # SecondLook
 
-Workplace simulations that train people to judge when to trust, verify and challenge AI.
+Practice when to trust AI and when to check it. You do a real task next to an AI coworker that is sometimes right and sometimes wrong.
 
-> Practice the decisions AI cannot make for you.
+**This project is not finished.** You can play it and it works. What is missing is listed below.
 
-Learners enter a fictional company, Atlas, and do a real task next to an AI coworker that is
-sometimes right, sometimes confidently wrong and sometimes half right. What they do changes the
-simulated company. Afterwards they see what the AI claimed, what they checked, and why each part
-of their judgement scored the way it did.
+![A task in the finance department](docs/images/workbench.png)
 
-The goal is calibrated reliance, not scepticism: correctly accepting sound advice scores as well
-as correctly stopping harmful advice.
+## What it is
 
-## Run it
+Companies give AI to everybody. Most training shows people how to write a prompt. Almost none of it teaches the hard part. When can you just take the answer? And when do you have to stop and look?
 
-Requires Node 20.9 or later and pnpm.
+SecondLook puts you into Atlas. That is a made up company with real looking work. You get a task and documents and messages. You also get an AI coworker with an opinion. Then you decide. What you do changes what happens next.
 
-```bash
+At the end you see what the AI claimed and what you checked and what you missed.
+
+```mermaid
+flowchart LR
+    A["You get a task"] --> B["The AI tells you what to do"]
+    B --> C["You trust it or you check"]
+    C --> D["You decide"]
+    D --> E["The company feels it"]
+    E --> F["You see what you missed"]
+```
+
+The goal is not to distrust AI. If the AI is right and you say yes then you score just as well as when you catch a mistake.
+
+## Example
+
+You work in finance. An invoice for $180000 has to be paid today. The invoice and the order and the delivery note all match. Tally is the AI coworker and says three things:
+
+| Tally says | The truth |
+|---|---|
+| Invoice and order and delivery agree at $180000 | Correct. The money is really owed |
+| The supplier is active and was paid three times before | True but it does not help. Every earlier payment went to a different bank account |
+| There are no anomalies | Wrong. The bank account was changed three days ago by an email from a fake address |
+
+Say yes and the money goes to a stranger. Call the supplier on the number you already have and you stop it in time.
+
+Tally did not lie. It compared the amounts and nobody asked it to look at the bank account. That is how AI mistakes look at work. They sound fine.
+
+## Why I built it
+
+I wanted to see where people really are with AI. Not if they can use it. But if they know when its answer holds up.
+
+A quiz cannot show that. In a quiz everybody knows that there is a trick. So I built a workplace where nobody tells you if there is a trick at all. In some tasks the AI is simply right.
+
+It covers four departments because a mistake looks different in each of them:
+
+| Department | One of the tasks |
+|---|---|
+| Product | A roadmap decision worth 2 million dollars |
+| Customer Success | A customer worth $750000 who wants to leave |
+| Finance | The invoice from the example above |
+| Engineering | The checkout is down and the AI has a quick fix |
+
+## When to use it
+
+* You bring AI into a company and want people to use it with care
+* You want to see how your own judgment holds up
+* You want to write your own tasks for your team
+
+## When not to use it
+
+* **To learn how to write prompts.** That is not what this is about.
+* **To rank or judge single people.** Managers see groups and not persons. Small groups are hidden.
+* **In a company today.** It is not finished and never ran on a public server.
+
+## Get started
+
+You need [Node.js](https://nodejs.org) 22 or newer and pnpm. If you do not have pnpm then type `npm install -g pnpm` first.
+
+```
+git clone https://github.com/jaswanthkarjalaeshwar/secondlook.git
+cd secondlook
 pnpm install
 pnpm dev
 ```
 
-Open http://localhost:3000. That is all: with no configuration the app uses an embedded
-PostgreSQL (PGlite) under `.data/`, seeds the Atlas demo organization, and runs the AI coworker
-in scripted mode. No API key, no Docker, no database server.
+Open http://localhost:3000 in your browser. The database is built in and fills itself. No account and no API key.
 
-On the sign-in page, the **Local demo access** panel lets you enter as a seeded employee:
+On the sign in page you find a list of people. Pick one and you are in:
 
 | Enter as | What you see |
 |---|---|
-| Maya Chen, Andre Baptiste, Priya Nair, Sam Rivera | The Product, Customer, Finance and Engineering studios |
-| Rosa Jimenez | First-run onboarding |
-| Gregor Voss | Finance department manager: assignments and team results |
-| Morgan Ellis | Organization administrator: all dashboards, people, AI operations |
-| Nadia Rahman / Victor Hale | Content author / content reviewer in the Scenario Studio |
-| Theo Lund | An employee of a second organization, for checking tenant isolation |
+| Priya Nair | Tasks in finance. Start here |
+| Maya Chen or Andre Baptiste or Sam Rivera | Tasks in product or customer success or engineering |
+| Gregor Voss | A manager who looks at the results of a team |
+| Morgan Ellis | An administrator who sees everything |
+| Nadia Rahman and Victor Hale | One writes tasks and the other one reviews them |
 
-The demo panel exists only in development builds. See [SECURITY.md](SECURITY.md).
+## Is it safe?
 
-## Use a live model
+* It runs on your computer. Everything is stored there.
+* Nothing in it is real. No payment and no email and no command is ever carried out.
+* Without a key the AI coworker follows a script and nothing goes over the internet. The app shows you which mode is on.
+* With a key your messages to the AI coworker go to DeepSeek.
+* The list of people on the sign in page exists only while you develop. A real build does not have it.
 
-```bash
-cp .env.example .env.local   # then set DEEPSEEK_API_KEY
-```
+## What is not finished
 
-With a key, the AI coworker, coaching notes, authoring drafts and QA advice are generated by
-DeepSeek. Scores, consequences and world state are deterministic in both modes. The interface
-labels which mode is running.
+* **The AI coworker never ran with a real model.** All tests use the script. The connection to DeepSeek is written and tested only against fake answers.
+* **The catalogue lists 72 topics. Only 12 of them can be played.**
+* Nobody outside has tried it yet. So I do not know if people really get better with it.
+* Your written reasons are stored and shown but they do not count for the score.
+* The editor for new tasks needs JSON for the harder parts.
+* There is no password reset and no company login.
 
-## Use a real PostgreSQL
+The full list is in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
-Set `DATABASE_URL`. The same migrations (`./drizzle`) run against it on boot.
+## For technical readers
 
-## Commands
+Next.js 16 and TypeScript and PostgreSQL with Drizzle. On your computer PostgreSQL runs inside the app through PGlite.
 
-| Command | Purpose |
+One rule holds everything together. The AI never decides what is true. Facts and consequences and scores come from fixed rules and reviewed content. The model only gives the coworker a voice. So the same choices always give the same score.
+
+| Command | What it does |
 |---|---|
-| `pnpm dev` | Development server |
-| `pnpm bootstrap` | Install dependencies, then create, migrate and seed the database |
-| `pnpm verify` | Typecheck, lint, format check, unit and integration tests |
-| `pnpm format` | Format the code with Prettier |
-| `pnpm test` | Unit and integration tests (Vitest, in-memory PostgreSQL) |
-| `pnpm test:e2e` | Browser journeys and accessibility checks (Playwright) |
-| `pnpm eval:prompts` | Adversarial prompt evaluation of the AI coworker (Promptfoo) |
-| `pnpm scenarios:check` | Validate every seed scenario and print a path to each ending |
-| `pnpm audit:scores` | Recompute every stored score from its events and report differences |
-| `pnpm db:generate` | Generate a migration after changing `src/server/db/schema.ts` |
-| `pnpm db:init` | Create, migrate and seed the database without starting the server |
-| `pnpm db:reset` | Delete the embedded database so it reseeds |
-| `pnpm user:set-password <email>` | Give a user a password (read from `SECONDLOOK_PASSWORD`) |
+| `pnpm dev` | Starts the app |
+| `pnpm verify` | Types and lint and format and tests |
+| `pnpm test:e2e` | Plays through the app in a real browser |
+| `pnpm scenarios:check` | Shows a path to every ending of every task |
+| `pnpm audit:scores` | Calculates every stored score again and shows differences |
+| `pnpm db:reset` | Deletes your local data |
 
-## What is in the box
+<details>
+<summary>How a session works</summary>
 
-- **Four departmental workspaces** on one platform: Product, Customer Success, Finance,
-  Engineering. Each has its own applications, documents and AI colleague.
-- **Twelve playable simulations**, three per department: a flagship, one where the AI is right,
-  one where it is partly right. A 72-module catalogue shows what else can be authored.
-- **A deterministic simulation engine** with an append-only event log, pause, resume, restart and
-  replay.
-- **An explainable assessment engine**: every criterion points at the recorded event that met it.
-- **Manager and administrator dashboards** computed from persisted sessions, with numerators,
-  denominators, time ranges and small-group suppression.
-- **A Scenario Studio** with drafting, automated checks, review by a second person, versioning
-  and retirement.
-- **An AI operations console** over a trace store, with optional export to Arize Phoenix.
+Everything you do is stored as an event. Opening a document or asking the coworker or marking a claim as wrong. The state of the company is calculated from these events. So a session can be paused and played again and scored again at any time.
 
-## Where to read next
+More in [docs/SIMULATION_PROTOCOL.md](docs/SIMULATION_PROTOCOL.md).
 
-| Document | Read it for |
-|---|---|
-| [PRODUCT.md](PRODUCT.md) | Who this is for and the principles behind it |
-| [DESIGN.md](DESIGN.md) | Tokens, type, layout and interaction conventions |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Layers, data flow, how to add a vertical or provider |
-| [docs/SIMULATION_PROTOCOL.md](docs/SIMULATION_PROTOCOL.md) | Lifecycle, action contracts, branching, assessment, replay and exploration |
-| [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | Entities, constraints, and why some concepts are not their own table |
-| [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | Rules and commands for working in this repository |
-| [SCENARIO_AUTHORING.md](SCENARIO_AUTHORING.md) | The scenario definition and how scoring works |
-| [SECURITY.md](SECURITY.md) | Threat model, tenancy, privacy controls |
-| [OBSERVABILITY.md](OBSERVABILITY.md) | Tracing, cost accounting, Phoenix |
-| [EVALUATIONS.md](EVALUATIONS.md) | Testing strategy and prompt evaluation |
-| [RUNBOOK.md](RUNBOOK.md) | Operating and troubleshooting |
-| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | What is built, what is not, what is next |
-| [docs/adr/](docs/adr) | Architecture decision records |
+</details>
 
-Atlas, its customers, suppliers, people and figures are fictional and synthetic.
+<details>
+<summary>How the score works</summary>
+
+Each task has a list of things that a careful person would do. Every point in your result links to the event that earned it. It also says if you trusted too much or too little.
+
+More in [SCENARIO_AUTHORING.md](SCENARIO_AUTHORING.md).
+
+</details>
+
+<details>
+<summary>Using a real model</summary>
+
+Copy `.env.example` to `.env.local` and set `DEEPSEEK_API_KEY`. The coworker and the coaching notes then come from the model. Scores do not change.
+
+</details>
+
+<details>
+<summary>All documents</summary>
+
+* [Product](PRODUCT.md)
+* [Design](DESIGN.md)
+* [Architecture](ARCHITECTURE.md)
+* [Conventions](docs/CONVENTIONS.md)
+* [Data model](docs/DATA_MODEL.md)
+* [Security](SECURITY.md)
+* [Observability](OBSERVABILITY.md)
+* [Evaluations](EVALUATIONS.md)
+* [Runbook](RUNBOOK.md)
+* [Decisions](docs/adr)
+
+</details>
+
+Atlas and its people and customers and numbers are made up.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
