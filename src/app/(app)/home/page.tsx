@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ScenarioRow } from "@/components/scenario-row";
-import { Empty, PageHeader, Section, Stat } from "@/components/ui/basics";
+import { Empty, PageBody, PageHeader, Section, Stat, Stats } from "@/components/ui/basics";
 import { homeFor, requireActor } from "@/server/auth/session";
 import { learnerContext } from "@/server/learner/home";
 import { VERTICAL_META } from "@/server/sim/definition";
 
 export const metadata = { title: "Home" };
+
+const LEVEL: Record<string, number> = { foundation: 0, intermediate: 1, advanced: 2 };
+const SUGGESTIONS = 4;
 
 export default async function HomePage() {
   const actor = await requireActor();
@@ -15,9 +18,14 @@ export default async function HomePage() {
   const done = ctx.runs.filter((r) => r.run.status === "completed" && r.score !== null);
   const assigned = ctx.scenarios.filter((s) => ctx.pending.has(s.id));
   const inProgress = ctx.scenarios.filter((s) => ctx.open.has(s.id) && !ctx.pending.has(s.id));
-  const fresh = ctx.scenarios.filter((s) => !ctx.pending.has(s.id) && !ctx.open.has(s.id) && !ctx.last.has(s.id));
   const focus = ctx.memory.filter((m) => m.kind === "practice_focus").map((m) => m.content);
   const primary = actor.primaryVertical ?? actor.verticals[0];
+
+  // What to try next: scenarios that exercise something from the learner's own notes first, then easier before harder.
+  const overlap = (s: { competencies: string[] }) => s.competencies.filter((c) => focus.some((f) => f.toLowerCase().includes(c.toLowerCase()))).length;
+  const fresh = ctx.scenarios
+    .filter((s) => !ctx.pending.has(s.id) && !ctx.open.has(s.id) && !ctx.last.has(s.id))
+    .sort((a, b) => Number(b.vertical === primary) - Number(a.vertical === primary) || overlap(b) - overlap(a) || LEVEL[a.difficulty] - LEVEL[b.difficulty]);
 
   return (
     <>
@@ -29,19 +37,18 @@ export default async function HomePage() {
             Open your studio
           </Link>
         }
-      >
-        <dl className="mt-5 grid max-w-[720px] grid-cols-2 gap-y-4 sm:grid-cols-4">
+      />
+      <PageBody>
+        <Stats>
           <Stat label="Assigned to you" value={assigned.length} basis={assigned.length ? "Waiting to be completed" : "Nothing outstanding"} />
           <Stat label="In progress" value={ctx.open.size} basis="Paused or unfinished" />
           <Stat label="Completed" value={done.length} basis="Sessions with a result" />
           <Stat label="Latest result" value={done[0]?.score ?? "None"} basis={done[0] ? done[0].title : "Complete a simulation"} />
-        </dl>
-      </PageHeader>
+        </Stats>
 
-      <div className="px-6 py-7 lg:px-8">
         {assigned.length || inProgress.length ? (
           <Section title="Pick up here" description="Assigned work first, then anything you left unfinished.">
-            <ul className="panel divide-y divide-line">
+            <ul className="panel rows">
               {[...assigned, ...inProgress].map((s) => (
                 <ScenarioRow key={s.id} s={s} resume={ctx.open.get(s.id)} assignment={ctx.pending.get(s.id)} last={ctx.last.get(s.id)} showVertical={actor.verticals.length > 1} />
               ))}
@@ -50,10 +57,10 @@ export default async function HomePage() {
         ) : null}
 
         {focus.length ? (
-          <Section title="Worth practising" description="From your recent sessions. These notes are yours; clear them any time under My progress.">
+          <Section title="Worth practising" description="From your recent sessions. These notes are yours. Clear them any time under My progress.">
             <ul className="flex flex-wrap gap-2">
               {focus.map((f) => (
-                <li key={f} className="tag tag-primary">
+                <li key={f} className="tag tag-primary !px-3.5 !py-1.5 !text-[13.5px]">
                   {f}
                 </li>
               ))}
@@ -61,20 +68,37 @@ export default async function HomePage() {
           </Section>
         ) : null}
 
-        <Section title="Not yet tried" description="Optional practice in your workspace. Practice sessions do not count as assessments.">
+        <Section
+          title="Suggested next"
+          description="Optional practice in your workspace. Practice sessions do not count as assessments."
+          aside={
+            fresh.length > SUGGESTIONS ? (
+              <Link href="/library" className="btn btn-link">
+                See all {ctx.scenarios.length}
+              </Link>
+            ) : null
+          }
+        >
           {fresh.length ? (
-            <ul className="panel divide-y divide-line">
-              {fresh.map((s) => (
+            <ul className="panel rows">
+              {fresh.slice(0, SUGGESTIONS).map((s) => (
                 <ScenarioRow key={s.id} s={s} showVertical={actor.verticals.length > 1} />
               ))}
             </ul>
           ) : (
-            <Empty title="You have tried everything available">
+            <Empty
+              title="You have tried everything available"
+              action={
+                <Link href="/library" className="btn btn-secondary">
+                  Open the library
+                </Link>
+              }
+            >
               New simulations appear here when your organization publishes them. You can replay any scenario from the library.
             </Empty>
           )}
         </Section>
-      </div>
+      </PageBody>
     </>
   );
 }

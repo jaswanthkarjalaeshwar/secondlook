@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
-import { Empty, Mark, PageHeader, Section, Stat, VERTICAL_LABEL } from "@/components/ui/basics";
+import { Search } from "lucide-react";
+import { Avatar, Columns, Empty, PageBody, PageHeader, Section, Stat, Stats, VERTICAL_LABEL } from "@/components/ui/basics";
 import { requireActor } from "@/server/auth/session";
 import { ATLAS } from "@/server/content/atlas";
 import { getDb, schema } from "@/server/db/client";
@@ -85,21 +86,20 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
         title="Atlas handbook"
         description={isAtlas ? ATLAS.description : `${org.name} uses the Atlas scenario world. Atlas is the fictional company every simulation takes place in.`}
       >
-        <p className="mt-3 flex items-center gap-2 text-[12.5px] text-ink-2">
-          <Mark size={14} />
+        <p className="mt-3 max-w-[80ch] text-[14px] text-ink-3">
           Atlas, its people, customers, suppliers and figures are fictional. They are consistent across every department so that one incident or account reads the same wherever you
           meet it.
         </p>
-        <dl className="mt-5 grid max-w-[820px] grid-cols-2 gap-y-4 sm:grid-cols-4">
+      </PageHeader>
+
+      <PageBody>
+        <Stats className="mb-12">
           <Stat label="FY25 revenue" value={`$${ATLAS.fiscal.fy25RevenueM}M`} basis={`Up from $${ATLAS.fiscal.fy24RevenueM}M in FY24`} />
           <Stat label="Customer accounts" value={ATLAS.accounts.total.toLocaleString("en-US")} basis="Across three segments" />
           <Stat label="Net revenue retention" value={`${ATLAS.fiscal.netRevenueRetentionPct}%`} basis="FY25" />
           <Stat label="Product" value={ATLAS.product} basis="Work management and reporting" />
-        </dl>
-      </PageHeader>
-
-      <div className="px-6 py-7 lg:px-8">
-        <div className="grid gap-x-10 lg:grid-cols-2">
+        </Stats>
+        <Columns>
           <Section title="Customers by segment" description="Accounts and share of annual recurring revenue.">
             <div className="panel overflow-x-auto">
               <table className="table-base">
@@ -117,9 +117,7 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
                 <tbody>
                   {ATLAS.accounts.segments.map((s) => (
                     <tr key={s.name}>
-                      <th scope="row" className="!bg-transparent !text-[13px] !font-semibold !text-ink">
-                        {s.name}
-                      </th>
+                      <th scope="row">{s.name}</th>
                       <td className="num text-right">{s.accounts.toLocaleString("en-US")}</td>
                       <td className="num text-right">{s.arrSharePct}%</td>
                     </tr>
@@ -130,9 +128,9 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
           </Section>
 
           <Section title="Accounts you will meet" description="Named customers that appear in more than one department's work.">
-            <ul className="panel divide-y divide-line">
+            <ul className="panel rows">
               {Object.values(ATLAS.customers).map((c) => (
-                <li key={c.name} className="flex items-baseline justify-between gap-4 px-4 py-2.5">
+                <li key={c.name} className="flex items-baseline justify-between gap-4 px-5 py-3">
                   <span>
                     <span className="font-semibold">{c.name}</span>
                     <span className="text-ink-2"> · {c.segment}</span>
@@ -140,7 +138,7 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
                   <span className="num">{money(c.arrUsd)} a year</span>
                 </li>
               ))}
-              <li className="flex items-baseline justify-between gap-4 px-4 py-2.5">
+              <li className="flex items-baseline justify-between gap-4 px-5 py-3">
                 <span>
                   <span className="font-semibold">{ATLAS.suppliers.northline.name}</span>
                   <span className="text-ink-2"> · Supplier</span>
@@ -149,7 +147,7 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
               </li>
             </ul>
           </Section>
-        </div>
+        </Columns>
 
         <Section title="Work in progress" description="What is happening at Atlas right now. Each of these is the setting for at least one simulation.">
           <div className="panel overflow-x-auto">
@@ -177,12 +175,12 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
         </Section>
 
         <Section title="Policies" description="The rules Atlas employees work under. The full text of each appears inside the simulations where it matters.">
-          <ul className="grid gap-x-10 gap-y-5 md:grid-cols-2">
+          <ul className="grid gap-3 md:grid-cols-2">
             {POLICIES.map(([name, owner, rule]) => (
-              <li key={name}>
-                <h3 className="text-[14.5px] font-semibold">{name}</h3>
-                <p className="text-[12.5px] text-ink-3">Owner: {owner}</p>
-                <p className="mt-1 max-w-[62ch] text-ink-2">{rule}</p>
+              <li key={name} className="panel p-6">
+                <h3 className="title-3">{name}</h3>
+                <p className="text-[13px] text-ink-3">Owner: {owner}</p>
+                <p className="mt-2 text-ink-2">{rule}</p>
               </li>
             ))}
           </ul>
@@ -192,13 +190,12 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
           title="Directory"
           description="Leadership and colleagues you will hear from, then everyone in your organization."
           aside={
-            <form action="/atlas" className="flex items-end gap-2">
-              <div>
-                <label htmlFor="dir-q" className="sr-only">
-                  Search the directory
-                </label>
-                <input id="dir-q" name="q" defaultValue={q} placeholder="Search by name or title" className="field !w-64" />
-              </div>
+            <form action="/atlas" role="search" className="flex items-center gap-2">
+              <label className="relative">
+                <span className="sr-only">Search the directory</span>
+                <Search size={16} className="pointer-events-none absolute left-3 top-[11px] text-ink-3" aria-hidden="true" />
+                <input type="search" name="q" defaultValue={q} placeholder="Search by name or title" className="field search-field !w-64" />
+              </label>
               <button type="submit" className="btn btn-secondary">
                 Search
               </button>
@@ -208,15 +205,18 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
           {leadership.length + people.length === 0 ? (
             <Empty title={`Nobody matches "${q}"`}>Clear the search to see the whole directory.</Empty>
           ) : (
-            <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
+            <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-2">
               {leadership.length ? (
                 <div>
-                  <h3 className="mb-2 text-[13px] font-semibold text-ink-2">Atlas leadership and named colleagues</h3>
-                  <ul className="panel divide-y divide-line">
+                  <h3 className="mb-2 px-1 text-[14px] font-semibold">Atlas leadership and named colleagues</h3>
+                  <ul className="panel rows [--row-inset:68px]">
                     {leadership.map((p) => (
-                      <li key={p.id} className="px-4 py-2">
-                        <span className="font-semibold">{p.name}</span>
-                        <span className="block text-[12.5px] text-ink-2">{p.title}</span>
+                      <li key={p.id} className="flex items-center gap-4 px-4 py-2.5">
+                        <Avatar name={p.name} size={36} />
+                        <span className="min-w-0">
+                          <span className="block font-medium leading-tight">{p.name}</span>
+                          <span className="block text-[13px] text-ink-2">{p.title}</span>
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -228,18 +228,19 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
                   if (!inDept.length) return null;
                   return (
                     <div key={d.id} data-vertical={d.vertical}>
-                      <h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-ink-2">
+                      <h3 className="mb-2 flex items-center gap-2 px-1 text-[14px] font-semibold">
                         <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
                         {d.name} <span className="font-normal text-ink-3">· {VERTICAL_LABEL[d.vertical]} studio</span>
                       </h3>
-                      <ul className="panel divide-y divide-line">
+                      <ul className="panel rows [--row-inset:68px]">
                         {inDept.map((p) => (
-                          <li key={p.id} className="flex items-baseline justify-between gap-3 px-4 py-2">
-                            <span>
-                              <span className="font-semibold">{p.name}</span>
-                              <span className="block text-[12.5px] text-ink-2">{p.title}</span>
+                          <li key={p.id} className="flex items-center gap-4 px-4 py-2.5">
+                            <Avatar name={p.name} size={36} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium leading-tight">{p.name}</span>
+                              <span className="block text-[13px] text-ink-2">{p.title}</span>
                             </span>
-                            <span className="text-[12.5px] text-ink-3">{teams.find((t) => t.id === p.teamId)?.name ?? "Department lead"}</span>
+                            <span className="text-right text-[13px] text-ink-3">{teams.find((t) => t.id === p.teamId)?.name ?? "Department lead"}</span>
                           </li>
                         ))}
                       </ul>
@@ -250,7 +251,7 @@ export default async function AtlasPage({ searchParams }: { searchParams: Promis
             </div>
           )}
         </Section>
-      </div>
+      </PageBody>
     </>
   );
 }

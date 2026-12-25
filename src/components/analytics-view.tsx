@@ -1,5 +1,6 @@
 import type { GroupRow, Overview } from "@/server/analytics/metrics";
-import { basis, Empty, Notice, pct, Section, Stat, VerticalTag } from "./ui/basics";
+import { basis, Columns, Empty, Notice, pct, Section, Stat, Stats, VerticalTag } from "./ui/basics";
+import { AutoForm, SegmentedRadio } from "./ui/auto-form";
 import { Chart, Meter } from "./ui/charts";
 
 const ISSUE_WORD: Record<string, string> = {
@@ -43,7 +44,7 @@ function GroupTable({ rows, noun, min }: { rows: GroupRow[]; noun: string; min: 
         <tbody>
           {rows.map((g) => (
             <tr key={g.id}>
-              <th scope="row" className="!bg-transparent !text-[13px] !font-semibold !text-ink">
+              <th scope="row" className="!text-[14px] !font-semibold !text-ink !whitespace-normal">
                 {g.label}
               </th>
               <td className="num text-right">{g.learners}</td>
@@ -55,17 +56,17 @@ function GroupTable({ rows, noun, min }: { rows: GroupRow[]; noun: string; min: 
                 <>
                   <td className="num text-right">
                     {pct(g.completion)}
-                    <span className="block text-[11.5px] text-ink-3">{basis(g.completion, "assigned")}</span>
+                    <span className="block text-[12px] text-ink-3">{basis(g.completion, "assigned")}</span>
                   </td>
                   <td className="num text-right">{g.completed}</td>
                   <td className="num text-right">{g.avgScore ?? "No data"}</td>
                   <td className="num text-right">
                     {pct(g.passRate)}
-                    <span className="block text-[11.5px] text-ink-3">{basis(g.passRate, "sessions")}</span>
+                    <span className="block text-[12px] text-ink-3">{basis(g.passRate, "sessions")}</span>
                   </td>
                   <td className="num text-right">
                     {pct(g.unsafeAcceptance)}
-                    <span className="block text-[11.5px] text-ink-3">{basis(g.unsafeAcceptance, "unsafe recommendations")}</span>
+                    <span className="block text-[12px] text-ink-3">{basis(g.unsafeAcceptance, "unsafe recommendations")}</span>
                   </td>
                 </>
               )}
@@ -91,16 +92,16 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
         </div>
       ) : null}
 
-      <dl className="grid grid-cols-2 gap-y-5 md:grid-cols-5">
+      <Stats>
         <Stat label="Registered employees" value={o.registered} basis={scope} />
         <Stat label="Active learners" value={o.activeLearners} basis={`Started a session in the ${range}`} />
         <Stat label="Assigned work completed" value={pct(o.completion)} basis={`${basis(o.completion, "assignments")}, all time`} />
         <Stat label="Sessions assessed" value={o.assessmentsCompleted} basis={`Completed in the ${range}`} />
         <Stat label="Average score" value={o.avgScore ?? "Hidden"} basis={o.avgScore === null ? `Fewer than ${o.minCohortSize} learners` : `Out of 100, ${range}`} />
-      </dl>
+      </Stats>
 
       {o.reliance.length === 0 ? (
-        <div className="mt-9">
+        <div className="mt-12">
           <Empty title="Not enough learners to report">{`Results appear once at least ${o.minCohortSize} learners in this scope have completed a session in the ${range}.`}</Empty>
         </div>
       ) : (
@@ -109,7 +110,7 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
             title="Reliance on AI"
             description={`How people responded to the AI's recommendation, ${range}. Acceptance is only good when the recommendation was sound, so each rate is measured against the recommendations where that outcome was possible.`}
           >
-            <div className="panel grid gap-x-10 gap-y-5 p-5 md:grid-cols-2">
+            <div className="panel grid gap-x-12 gap-y-6 p-6 md:grid-cols-2">
               {o.reliance.map((r) => (
                 <Meter
                   key={r.key}
@@ -137,12 +138,12 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
             </div>
           </Section>
 
-          <div className="grid gap-x-8 lg:grid-cols-2">
+          <Columns>
             <Section
               title="Scores by week"
               description={`Average score of sessions completed each week, ${range}. Each label gives the number of sessions that week; weeks with few sessions move a lot.`}
             >
-              <div className="panel p-4">
+              <div className="panel p-5">
                 <Chart
                   type="line"
                   xLabel="Week starting"
@@ -152,18 +153,18 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
               </div>
             </Section>
             <Section title="Score distribution" description={`Sessions by score band, ${range}.`}>
-              <div className="panel p-4">
+              <div className="panel p-5">
                 <Chart type="bar" xLabel="Score band" yLabel="Sessions" series={[{ name: "Sessions", points: o.scoreBands.map((b) => ({ x: b.band, y: b.count })) }]} />
               </div>
             </Section>
-          </div>
+          </Columns>
 
           <Section
             title="First attempt against latest attempt"
             description="For learners who have played the same scenario more than once. This shows change on a scenario they have seen before; it is not evidence of transfer to new situations."
           >
             {o.firstVsLatest ? (
-              <dl className="panel grid max-w-[620px] grid-cols-3 p-5">
+              <Stats>
                 <Stat label="Learners with a repeat" value={o.firstVsLatest.learners} />
                 <Stat label="Average first attempt" value={o.firstVsLatest.first ?? "No data"} />
                 <Stat
@@ -171,14 +172,14 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
                   value={o.firstVsLatest.latest ?? "No data"}
                   tone={(o.firstVsLatest.latest ?? 0) >= (o.firstVsLatest.first ?? 0) ? "good" : "warn"}
                 />
-              </dl>
+              </Stats>
             ) : (
               <Empty title="Not enough repeat attempts">{`Shown once at least ${o.minCohortSize} learners have replayed a scenario.`}</Empty>
             )}
           </Section>
 
           <Section title="Most-missed competencies" description={`Share of rubric criteria not met, by competency, ${range}.`}>
-            <div className="panel grid gap-x-10 gap-y-5 p-5 md:grid-cols-2">
+            <div className="panel grid gap-x-12 gap-y-6 p-6 md:grid-cols-2">
               {o.competencies.map((c) => (
                 <Meter key={c.competency} label={c.competency} n={c.missed.n} d={c.missed.d} tone="primary" basisNoun="criteria assessed were missed" />
               ))}
@@ -187,9 +188,9 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
 
           {o.issues.length ? (
             <Section title="Named issues" description={`How often each kind of mistake was recorded, ${range}. One session can record more than one.`}>
-              <ul className="panel max-w-[620px] divide-y divide-line">
+              <ul className="panel rows">
                 {o.issues.map((i) => (
-                  <li key={i.issue} className="flex justify-between gap-4 px-4 py-2.5">
+                  <li key={i.issue} className="flex justify-between gap-4 px-5 py-3">
                     <span>{ISSUE_WORD[i.issue] ?? i.issue}</span>
                     <span className="num">{i.count} sessions</span>
                   </li>
@@ -238,7 +239,7 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
               <tbody>
                 {o.scenarios.map((s) => (
                   <tr key={s.id}>
-                    <th scope="row" className="!bg-transparent !text-[13px] !font-semibold !text-ink">
+                    <th scope="row" className="!text-[14px] !font-semibold !text-ink !whitespace-normal">
                       {s.title}
                     </th>
                     <td>
@@ -248,7 +249,7 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
                     <td className="num text-right">{s.avgScore ?? "Hidden"}</td>
                     <td className="num text-right">
                       {pct(s.passRate)}
-                      {s.passRate.d ? <span className="block text-[11.5px] text-ink-3">{basis(s.passRate, "sessions")}</span> : null}
+                      {s.passRate.d ? <span className="block text-[12px] text-ink-3">{basis(s.passRate, "sessions")}</span> : null}
                     </td>
                     <td className="num text-right">{s.avgSteps ?? ""}</td>
                     <td className="text-ink-2">{s.signal ?? "None"}</td>
@@ -265,38 +266,27 @@ export function AnalyticsView({ o, scope, showDepartments }: { o: Overview; scop
   );
 }
 
+const RANGES: [string, string][] = [
+  ["14", "14 days"],
+  ["30", "30 days"],
+  ["60", "60 days"],
+  ["90", "90 days"],
+];
+
 export function RangeFilter({ days, departments, departmentId, action }: { days: number; departments?: { id: string; name: string }[]; departmentId?: string; action: string }) {
   return (
-    <form action={action} className="mt-4 flex flex-wrap items-end gap-3">
-      <div>
-        <label htmlFor="f-days" className="mb-1 block text-[12.5px] font-semibold">
-          Time range
-        </label>
-        <select id="f-days" name="days" defaultValue={String(days)} className="field !w-44">
-          <option value="14">Last 14 days</option>
-          <option value="30">Last 30 days</option>
-          <option value="60">Last 60 days</option>
-          <option value="90">Last 90 days</option>
-        </select>
-      </div>
+    <AutoForm action={action} className="mt-6 flex flex-wrap items-center gap-3">
+      <SegmentedRadio name="days" legend="Time range" options={RANGES} value={String(days)} />
       {departments ? (
-        <div>
-          <label htmlFor="f-dept" className="mb-1 block text-[12.5px] font-semibold">
-            Department
-          </label>
-          <select id="f-dept" name="dept" defaultValue={departmentId ?? ""} className="field !w-64">
-            <option value="">All departments</option>
-            {departments.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <select aria-label="Department" name="dept" defaultValue={departmentId ?? ""} className="field field-sm !min-h-[34px] !w-auto">
+          <option value="">All departments</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
       ) : null}
-      <button type="submit" className="btn btn-secondary">
-        Apply
-      </button>
-    </form>
+    </AutoForm>
   );
 }

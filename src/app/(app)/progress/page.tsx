@@ -1,13 +1,10 @@
 import Link from "next/link";
-import { PrivacyControls } from "@/components/privacy-controls";
-import { Empty, fmtDate, PageHeader, Section, Stat, VerticalTag } from "@/components/ui/basics";
-import { Chart } from "@/components/ui/charts";
+import { Empty, fmtDate, PageBody, PageHeader, Section, Stat, Stats, VerticalTag } from "@/components/ui/basics";
+import { Bar, Chart } from "@/components/ui/charts";
 import type { CriterionResult } from "@/server/assessment/evaluate";
 import { and, eq } from "drizzle-orm";
 import { requireActor } from "@/server/auth/session";
 import { getDb, schema } from "@/server/db/client";
-import { recallForLearner } from "@/server/memory/learner";
-import { countConversationTurns } from "@/server/memory/session";
 import { listMyRuns } from "@/server/sim/service";
 
 export const metadata = { title: "My progress" };
@@ -28,8 +25,6 @@ export default async function ProgressPage() {
     .select()
     .from(schema.assessments)
     .where(and(eq(schema.assessments.userId, actor.userId), eq(schema.assessments.orgId, actor.orgId), eq(schema.assessments.exploration, false)));
-  const memory = await recallForLearner(actor);
-  const conversationTurns = await countConversationTurns(actor.orgId, actor.userId);
 
   const comp = new Map<string, { earned: number; possible: number }>();
   for (const a of assessments)
@@ -45,8 +40,17 @@ export default async function ProgressPage() {
 
   return (
     <>
-      <PageHeader title="My progress" description="Your own results. Managers see team totals, not this page.">
-        <dl className="mt-5 grid max-w-[760px] grid-cols-2 gap-y-4 sm:grid-cols-4">
+      <PageHeader
+        title="My progress"
+        description="Your own results. Managers see team totals, not this page."
+        actions={
+          <Link href="/settings#data" className="btn btn-secondary">
+            Your data
+          </Link>
+        }
+      />
+      <PageBody>
+        <Stats>
           <Stat label="Sessions completed" value={runs.length} />
           <Stat
             label="Average score"
@@ -55,34 +59,41 @@ export default async function ProgressPage() {
           />
           <Stat label="Sound reliance calls" value={runs.length ? `${sound} of ${runs.length}` : "None"} basis="Accepted, rejected or modified appropriately" />
           <Stat label="Well-calibrated confidence" value={runs.length ? `${calibrated} of ${runs.length}` : "None"} basis="Confidence matched the outcome" />
-        </dl>
-      </PageHeader>
-      <div className="px-6 py-7 lg:px-8">
+        </Stats>
         {runs.length === 0 ? (
-          <Empty title="No completed sessions yet">Finish a simulation and your results, competency profile and replay links appear here.</Empty>
+          <div className="mt-12">
+            <Empty
+              title="No completed sessions yet"
+              action={
+                <Link href="/library" className="btn btn-primary">
+                  Open the library
+                </Link>
+              }
+            >
+              Finish a simulation and your results, competency profile and replay links appear here.
+            </Empty>
+          </div>
         ) : (
           <>
             <Section title="Score over time" description="Each completed session in order. Practice and assessment are both shown.">
-              <div className="panel max-w-[760px] p-4">
+              <div className="panel p-6">
                 <Chart type="line" xLabel="Session" yLabel="Score" series={[{ name: "Score", points: chronological.map((r, i) => ({ x: `${i + 1}`, y: r.score ?? 0 })) }]} />
               </div>
             </Section>
 
             <Section title="Competency profile" description="Points earned out of points available, across every session you have completed.">
-              <ul className="grid max-w-[860px] gap-x-10 gap-y-4 sm:grid-cols-2">
+              <ul className="panel grid gap-x-12 gap-y-6 p-6 sm:grid-cols-2">
                 {[...comp]
                   .sort((a, b) => a[1].earned / a[1].possible - b[1].earned / b[1].possible)
                   .map(([name, v]) => (
                     <li key={name}>
-                      <div className="flex justify-between gap-3 text-[13.5px]">
+                      <div className="flex justify-between gap-3 text-[14px] font-medium">
                         <span>{name}</span>
                         <span className="num">
                           {v.earned} of {v.possible} ({Math.round((v.earned / v.possible) * 100)}%)
                         </span>
                       </div>
-                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sunken" role="img" aria-label={`${name}: ${v.earned} of ${v.possible} points`}>
-                        <div className="h-full rounded-full bg-primary" style={{ width: `${(v.earned / v.possible) * 100}%` }} />
-                      </div>
+                      <Bar className="mt-2" n={v.earned} d={v.possible} label={`${name}: ${v.earned} of ${v.possible} points`} />
                     </li>
                   ))}
               </ul>
@@ -118,11 +129,10 @@ export default async function ProgressPage() {
                         <td>{RELIANCE_WORD[r.reliance ?? ""] ?? ""}</td>
                         <td className="num text-right">{r.score}</td>
                         <td className="whitespace-nowrap text-right">
-                          <Link className="underline" href={`/run/${r.run.id}/review`}>
+                          <Link className="btn btn-link mr-4" href={`/run/${r.run.id}/review`}>
                             Result
-                          </Link>{" "}
-                          ·{" "}
-                          <Link className="underline" href={`/run/${r.run.id}/replay`}>
+                          </Link>
+                          <Link className="btn btn-link" href={`/run/${r.run.id}/replay`}>
                             Replay
                           </Link>
                         </td>
@@ -134,41 +144,7 @@ export default async function ProgressPage() {
             </Section>
           </>
         )}
-
-        <Section title="Your data" description="What SecondLook keeps about you, and how to take it or clear it.">
-          <div className="panel max-w-[760px] p-4">
-            <h3 className="text-[14px] font-semibold">Coaching notes</h3>
-            <p className="mt-0.5 text-[13px] text-ink-2">
-              Short notes on which competencies to practise, derived from your results. They are used on your home page and in coaching text. They are never shown to anyone else
-              and never given to the AI coworker.
-            </p>
-            {memory.length ? (
-              <ul className="mt-3 flex flex-wrap gap-1.5">
-                {memory.map((m) => (
-                  <li key={m.id} className="tag">
-                    {m.content}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-[13px] text-ink-2">No notes stored.</p>
-            )}
-
-            <h3 className="mt-5 text-[14px] font-semibold">Conversations</h3>
-            <p className="mt-0.5 text-[13px] text-ink-2">
-              Messages you exchange with the AI coworker are stored with that session so you can review them in the replay. They are scoped to one session, never shown to anyone
-              else, never given to later sessions, and deleted when your organization&apos;s retention period ends.
-            </p>
-            <p className="mt-3 text-[13px] text-ink-2">
-              {conversationTurns === 0
-                ? "No conversation turns stored."
-                : `${conversationTurns} stored conversation ${conversationTurns === 1 ? "turn" : "turns"} across your sessions.`}
-            </p>
-
-            <PrivacyControls notes={memory.length} conversationTurns={conversationTurns} />
-          </div>
-        </Section>
-      </div>
+      </PageBody>
     </>
   );
 }

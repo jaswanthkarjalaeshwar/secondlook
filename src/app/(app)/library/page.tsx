@@ -1,6 +1,6 @@
 import { LibraryBrowser } from "@/components/library-browser";
 import { ScenarioRow } from "@/components/scenario-row";
-import { PageHeader } from "@/components/ui/basics";
+import { PageBody, PageHeader } from "@/components/ui/basics";
 import { requireActor } from "@/server/auth/session";
 import { learnerContext } from "@/server/learner/home";
 
@@ -14,12 +14,10 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   const focus = ctx.scenarios.find((s) => s.id === open);
   return (
     <>
-      <PageHeader
-        title="Scenario library"
-        description="Every simulation you can play. Only reviewed and published scenarios appear here; topics without one are listed in each studio's module catalogue."
-      />
-      <div className="px-6 py-7 lg:px-8">
+      <PageHeader title="Scenario library" description="Every simulation you can play. Only reviewed and published scenarios appear here." />
+      <PageBody>
         <LibraryBrowser
+          key={open}
           verticals={verticals}
           initialQuery={focus?.title}
           items={ctx.scenarios.map((s) => ({
@@ -30,10 +28,11 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
             tagline: s.tagline,
             difficulty: s.difficulty,
             competencies: s.competencies,
-            node: <ScenarioRow s={s} resume={ctx.open.get(s.id)} assignment={ctx.pending.get(s.id)} last={ctx.last.get(s.id)} showVertical={verticals.length > 1} />,
+            state: ctx.pending.has(s.id) ? "assigned" : ctx.open.has(s.id) ? "open" : ctx.last.has(s.id) ? "done" : "new",
+            node: <ScenarioRow s={s} resume={ctx.open.get(s.id)} assignment={ctx.pending.get(s.id)} last={ctx.last.get(s.id)} />,
           }))}
         />
-      </div>
+      </PageBody>
     </>
   );
 }

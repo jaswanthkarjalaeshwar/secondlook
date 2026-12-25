@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { beginRun } from "@/app/actions";
 import { fmtDate, Mark, Notice, Ring } from "@/components/ui/basics";
+import { Bar } from "@/components/ui/charts";
 import { AuthError } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
 import { LIFECYCLE_LABEL } from "@/server/sim/protocol";
@@ -59,8 +60,8 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="min-h-dvh bg-ground" data-vertical={d.scenario.vertical}>
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-[980px] flex-wrap items-center justify-between gap-3 px-5 py-3">
+      <header className="material sticky top-0 z-20 border-b border-line">
+        <div className="mx-auto flex max-w-[980px] flex-wrap items-center justify-between gap-3 px-5 py-2.5">
           <Link href="/home" className="flex items-center gap-2.5">
             <Mark size={18} />
             <span className="font-semibold">SecondLook</span>
@@ -104,7 +105,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
             </Notice>
           </div>
         ) : null}
-        <ol className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-2" aria-label="Lifecycle of this session">
+        <ol className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-3" aria-label="Lifecycle of this session">
           {[...d.phases, "evaluated" as const, ...(d.isOwner ? (["reviewed"] as const) : [])].map((p, i, all) => (
             <li key={`${p}-${i}`} className="flex items-center gap-2">
               <span className={i === all.length - 1 ? "font-semibold text-ink" : undefined}>{LIFECYCLE_LABEL[p]}</span>
@@ -113,33 +114,33 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           ))}
         </ol>
 
-        <section className="mt-3" aria-labelledby="outcome-h">
-          <h1 id="outcome-h" className="font-display text-[clamp(30px,4.4vw,44px)] leading-[1.08] tracking-[-0.02em]">
+        <section className="mt-8" aria-labelledby="outcome-h">
+          <h1 id="outcome-h" className="title-hero">
             {d.ending.title}
           </h1>
-          <p className="mt-3">
+          <p className="mt-4">
             <span className={clsx("tag", TONE[d.ending.tone][1])}>{TONE[d.ending.tone][0]}</span>
           </p>
-          <p className="mt-4 max-w-[66ch] text-[16.5px] leading-relaxed">{d.ending.narrative}</p>
-          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-3">
+          <p className="mt-5 max-w-[64ch] text-[18px] leading-[1.55] text-ink-2">{d.ending.narrative}</p>
+          <dl className="mt-8 grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
             {d.ending.outcomes.map((o) => (
-              <div key={o.label}>
-                <dt className="text-[12.5px] text-ink-2">{o.label}</dt>
-                <dd className="mt-0.5 text-[15px] font-semibold">{o.value}</dd>
+              <div key={o.label} className="panel px-5 py-4">
+                <dt className="text-[13px] text-ink-2">{o.label}</dt>
+                <dd className="mt-1 text-[16px] font-semibold leading-snug">{o.value}</dd>
               </div>
             ))}
           </dl>
         </section>
 
-        <section className="mt-12 grid gap-8 md:grid-cols-[1fr_300px]" aria-labelledby="judgement-h">
+        <section className="mt-14 grid gap-x-10 gap-y-8 md:grid-cols-[1fr_300px]" aria-labelledby="judgement-h">
           <div>
-            <h2 id="judgement-h" className="text-[20px] font-semibold">
+            <h2 id="judgement-h" className="title-2">
               How your judgement held up
             </h2>
-            <p className="mt-3 text-[13px] text-ink-2">
+            <p className="mt-3 text-[14px] text-ink-2">
               {d.scenario.coworker} recommended: {d.scenario.recommendation}
             </p>
-            <p className="mt-0.5 text-[13px] text-ink-2">
+            <p className="mt-1 text-[14px] text-ink-2">
               You decided: <span className="font-semibold text-ink">{d.decision.label}</span>, confidence {d.decision.confidence} of 5.
             </p>
             <div className="mt-4">
@@ -154,16 +155,16 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
                 : "This note is assembled from the approved feedback below."}
             </p>
           </div>
-          <div className="panel self-start p-4">
-            <p className="text-[12.5px] text-ink-2">Score</p>
-            <p className="num mt-1 text-[40px] font-medium leading-none">
+          <div className="panel self-start p-6">
+            <p className="text-[13px] font-medium text-ink-2">Score</p>
+            <p className="num mt-1 font-display text-[56px] font-semibold leading-none tracking-[-0.03em]">
               {a.score}
-              <span className="text-[16px] text-ink-3"> / 100</span>
+              <span className="text-[18px] font-medium tracking-normal text-ink-3"> / 100</span>
             </p>
             <p className="mt-2">
               <span className={a.passed ? "tag tag-good" : "tag tag-warn"}>{a.passed ? "Met the standard" : "Below the standard"}</span>
             </p>
-            <dl className="mt-4 space-y-2 text-[13px]">
+            <dl className="mt-5 space-y-2.5 border-t border-line pt-4 text-[13.5px]">
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-2">Key evidence opened</dt>
                 <dd className="num">
@@ -185,16 +186,16 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           </div>
         </section>
 
-        <section className="mt-12" aria-labelledby="claims-h">
-          <h2 id="claims-h" className="text-[20px] font-semibold">
+        <section className="mt-14" aria-labelledby="claims-h">
+          <h2 id="claims-h" className="title-2">
             What {d.scenario.coworker} claimed
           </h2>
           <p className="mt-1 text-ink-2">Each claim, whether it was true, and whether you opened the evidence that settles it.</p>
-          <ul className="mt-4 divide-y divide-line rounded-[10px] border border-line bg-surface">
+          <ul className="panel rows mt-5">
             {d.claims.map((c) => (
-              <li key={c.id} className="px-4 py-4">
+              <li key={c.id} className="px-5 py-5 sm:px-6">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <p className="max-w-[60ch] text-[15px] font-semibold">&ldquo;{c.text}&rdquo;</p>
+                  <p className="max-w-[60ch] text-[16px] font-semibold leading-snug">&ldquo;{c.text}&rdquo;</p>
                   <span className={clsx("tag", CLAIM[c.status][1])}>{CLAIM[c.status][0]}</span>
                 </div>
                 <p className="mt-1.5 max-w-[68ch] text-ink-2">{c.explanation}</p>
@@ -205,7 +206,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
                 {c.evidence.length ? (
                   <ul className="mt-2.5 flex flex-wrap gap-1.5">
                     {c.evidence.map((e) => (
-                      <li key={e.id} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong py-1 pl-2 pr-2.5 text-[12px]">
+                      <li key={e.id} className="inline-flex items-center gap-1.5 rounded-full bg-sunken py-1 pl-2 pr-3 text-[12.5px]">
                         <Ring seen={e.viewed} label={e.viewed ? "You opened this" : "You did not open this"} />
                         {e.title}
                       </li>
@@ -218,14 +219,14 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
         </section>
 
         {findings.length ? (
-          <section className="mt-12" aria-labelledby="findings-h">
-            <h2 id="findings-h" className="text-[20px] font-semibold">
+          <section className="mt-14" aria-labelledby="findings-h">
+            <h2 id="findings-h" className="title-2">
               Seven questions about this session
             </h2>
             <p className="mt-1 max-w-[70ch] text-ink-2">Each answer is read from what you did, against the published rubric. None is a model&apos;s opinion.</p>
-            <dl className="mt-4 divide-y divide-line rounded-[10px] border border-line bg-surface">
+            <dl className="panel rows mt-5">
               {findings.map(([question, answer, tone]) => (
-                <div key={question} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+                <div key={question} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6">
                   <dt>{question}</dt>
                   <dd>
                     <span className={clsx("tag", tone)}>{answer}</span>
@@ -236,12 +237,12 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
           </section>
         ) : null}
 
-        <section className="mt-12" aria-labelledby="criteria-h">
-          <h2 id="criteria-h" className="text-[20px] font-semibold">
+        <section className="mt-14" aria-labelledby="criteria-h">
+          <h2 id="criteria-h" className="title-2">
             Why the score is what it is
           </h2>
           <p className="mt-1 text-ink-2">Each criterion is an observable behaviour, checked against the recorded session. Step numbers refer to the replay.</p>
-          <div className="mt-4 overflow-x-auto rounded-[10px] border border-line bg-surface">
+          <div className="panel mt-5 overflow-x-auto">
             <table className="table-base">
               <thead>
                 <tr>
@@ -278,7 +279,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
                     <td className="num text-right">{c.weight}</td>
                     <td className="num whitespace-nowrap text-ink-2">
                       {c.evidence.length ? (
-                        <Link className="underline" href={`/run/${id}/replay?step=${c.evidence[0]}`}>
+                        <Link className="btn btn-link" href={`/run/${id}/replay?step=${c.evidence[0]}`}>
                           Step {c.evidence[0]}
                         </Link>
                       ) : (
@@ -291,27 +292,25 @@ export default async function ReviewPage({ params }: { params: Promise<{ id: str
             </table>
           </div>
           <p className="mt-3 text-[12.5px] text-ink-3">
-            Rubric <span className="num">{a.rubricVersion}</span> · scenario version {d.scenario.version} · engine <span className="num">{a.engineVersion}</span> · scored
-            deterministically; no language model contributed to the score.
+            Rubric <span className="font-mono text-[12px]">{a.rubricVersion}</span> · scenario version {d.scenario.version} · engine{" "}
+            <span className="font-mono text-[12px]">{a.engineVersion}</span> · scored deterministically; no language model contributed to the score.
           </p>
         </section>
 
-        <section className="mt-12" aria-labelledby="comp-h">
-          <h2 id="comp-h" className="text-[20px] font-semibold">
+        <section className="mt-14" aria-labelledby="comp-h">
+          <h2 id="comp-h" className="title-2">
             By competency
           </h2>
-          <ul className="mt-4 grid gap-x-10 gap-y-4 sm:grid-cols-2">
+          <ul className="panel mt-5 grid gap-x-12 gap-y-6 p-6 sm:grid-cols-2">
             {a.competencies.map((c) => (
               <li key={c.competency}>
-                <div className="flex justify-between gap-3 text-[13.5px]">
+                <div className="flex justify-between gap-3 text-[14px] font-medium">
                   <span>{c.competency}</span>
                   <span className="num">
                     {c.earned} of {c.possible}
                   </span>
                 </div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-sunken" role="img" aria-label={`${c.competency}: ${c.earned} of ${c.possible} points`}>
-                  <div className="h-full rounded-full bg-accent" style={{ width: `${(c.earned / c.possible) * 100}%` }} />
-                </div>
+                <Bar className="mt-2" n={c.earned} d={c.possible} label={`${c.competency}: ${c.earned} of ${c.possible} points`} />
               </li>
             ))}
           </ul>

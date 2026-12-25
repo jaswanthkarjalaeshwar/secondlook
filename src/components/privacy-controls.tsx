@@ -9,7 +9,7 @@ export function PrivacyControls({ notes, conversationTurns }: { notes: number; c
   const hasMemory = notes > 0 || conversationTurns > 0;
   const turns = `${conversationTurns} stored conversation ${conversationTurns === 1 ? "turn" : "turns"}`;
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+    <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-5">
       <button
         type="button"
         className="btn btn-secondary btn-sm"
@@ -43,7 +43,7 @@ export function PrivacyControls({ notes, conversationTurns }: { notes: number; c
         Clear notes and conversations
       </button>
       {msg ? (
-        <p role="status" className="text-[13px] text-ink-2">
+        <p role="status" className="text-[14px] text-ink-2">
           {msg}
         </p>
       ) : null}

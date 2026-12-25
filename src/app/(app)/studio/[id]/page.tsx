@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StudioEditor } from "@/components/studio/editor";
-import { fmtDate, PageHeader, Section, VerticalTag } from "@/components/ui/basics";
+import { fmtDate, PageBody, PageHeader, Section, VerticalTag } from "@/components/ui/basics";
 import { AuthError, can } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
 import { studioScenario } from "@/server/content/service";
@@ -50,7 +50,7 @@ export default async function StudioScenarioPage({ params, searchParams }: { par
           </Link>
         }
       />
-      <div className="px-6 py-7 lg:px-8">
+      <PageBody>
         <StudioEditor
           key={selected.id}
           scenarioId={id}
@@ -98,7 +98,7 @@ export default async function StudioScenarioPage({ params, searchParams }: { par
                       {x.id === selected.id ? (
                         <span className="text-[12.5px] text-ink-3">Open above</span>
                       ) : (
-                        <Link className="underline" href={`/studio/${id}?v=${x.version}`}>
+                        <Link className="btn btn-link" href={`/studio/${id}?v=${x.version}`}>
                           Open
                         </Link>
                       )}
@@ -145,7 +145,7 @@ export default async function StudioScenarioPage({ params, searchParams }: { par
             </p>
           )}
         </Section>
-      </div>
+      </PageBody>
     </>
   );
 }

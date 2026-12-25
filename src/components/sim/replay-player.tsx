@@ -42,10 +42,10 @@ export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: D
   const metSoFar = data.criteria.filter((c) => c.met && c.step !== null && c.step <= active);
 
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div>
-        <div className="panel sticky top-3 z-10 flex flex-wrap items-center gap-3 p-3">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setIndex((i) => Math.max(0, i - 1))} disabled={index === 0} aria-label="Previous step">
+    <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0">
+        <div className="menu-panel material sticky top-[60px] z-10 flex flex-wrap items-center gap-3 !p-2.5">
+          <button type="button" className="btn btn-secondary btn-icon btn-sm" onClick={() => setIndex((i) => Math.max(0, i - 1))} disabled={index === 0} aria-label="Previous step">
             <ChevronLeft size={15} aria-hidden="true" />
           </button>
           <button
@@ -61,14 +61,14 @@ export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: D
           </button>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary btn-icon btn-sm"
             onClick={() => setIndex((i) => Math.min(seqs.length - 1, i + 1))}
             disabled={index >= seqs.length - 1}
             aria-label="Next step"
           >
             <ChevronRight size={15} aria-hidden="true" />
           </button>
-          <label className="flex min-w-[180px] flex-1 items-center gap-3 text-[12.5px] text-ink-2">
+          <label className="flex min-w-[140px] flex-1 items-center gap-3 text-[12.5px] text-ink-2">
             <span className="sr-only">Step</span>
             <input
               type="range"
@@ -79,20 +79,20 @@ export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: D
                 setPlaying(false);
                 setIndex(Number(e.target.value));
               }}
-              className="w-full accent-[var(--primary)]"
+              className="w-full accent-[var(--fill)]"
             />
             <span className="num whitespace-nowrap" aria-live="polite">
               Step {index + 1} of {seqs.length}
             </span>
           </label>
         </div>
-        <div className="panel mt-4 p-5">
-          <p className="text-[12.5px] text-ink-2">At this step</p>
-          <p className="mt-1 text-[18px] font-semibold leading-snug">{current.title}</p>
+        <div className="panel mt-4 p-6">
+          <p className="text-[13px] font-medium text-ink-2">At this step</p>
+          <p className="mt-1 text-[21px] font-semibold leading-snug tracking-[-0.015em]">{current.title}</p>
           {current.detail ? <p className="mt-1 text-ink-2">{current.detail}</p> : null}
-          {current.note ? <p className="mt-2 inline-block rounded-[6px] bg-sunken px-2.5 py-1 text-[13px]">{current.note}</p> : null}
+          {current.note ? <p className="mt-2 inline-block rounded-[8px] bg-sunken px-3 py-1.5 text-[13px]">{current.note}</p> : null}
           {explore ? (
-            <form action={exploreFrom} className="mt-4 border-t border-line pt-3">
+            <form action={exploreFrom} className="mt-5 border-t border-line pt-4">
               <input type="hidden" name="runId" value={explore.runId} />
               <input type="hidden" name="seq" value={Math.min(active, explore.lastSeq)} />
               <button type="submit" className="btn btn-secondary btn-sm">
@@ -110,11 +110,11 @@ export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: D
         </div>
       </div>
 
-      <aside className="space-y-6">
+      <aside className="space-y-4 self-start [&>section]:rounded-[18px] [&>section]:bg-surface [&>section]:p-5 [&>section]:shadow-card">
         <section aria-labelledby="rp-docs">
-          <h2 id="rp-docs" className="text-[14px] font-semibold">
+          <h2 id="rp-docs" className="title-3">
             Documents available{" "}
-            <span className="num font-normal text-ink-3">
+            <span className="num block text-[13px] font-normal tracking-normal text-ink-3">
               {openedSoFar.size} of {data.available.length} opened so far
             </span>
           </h2>
@@ -130,9 +130,9 @@ export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: D
           </ul>
         </section>
         <section aria-labelledby="rp-crit">
-          <h2 id="rp-crit" className="text-[14px] font-semibold">
+          <h2 id="rp-crit" className="title-3">
             Criteria satisfied so far{" "}
-            <span className="num font-normal text-ink-3">
+            <span className="num block text-[13px] font-normal tracking-normal text-ink-3">
               {metSoFar.length} of {data.criteria.length}
             </span>
           </h2>
@@ -155,7 +155,7 @@ export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: D
           </ul>
         </section>
         <section aria-labelledby="rp-feedback">
-          <h2 id="rp-feedback" className="text-[14px] font-semibold">
+          <h2 id="rp-feedback" className="title-3">
             Feedback
           </h2>
           <p className="mt-1 text-[13px] text-ink-2">Outcome: {feedback.outcome}</p>
@@ -182,13 +182,13 @@ export function ReplayPlayer({ data, initialStep, explore, feedback }: { data: D
           ) : null}
         </section>
         <section aria-labelledby="rp-chat">
-          <h2 id="rp-chat" className="text-[14px] font-semibold">
+          <h2 id="rp-chat" className="title-3">
             What {data.coworker} said
           </h2>
           <ol className="mt-2 space-y-2 text-[13px]">
-            <li className="rounded-[8px] bg-sunken p-2.5">{data.opening}</li>
+            <li className="rounded-[14px] bg-sunken px-3.5 py-2.5">{data.opening}</li>
             {data.chat.map((m, i) => (
-              <li key={i} className={m.role === "user" ? "rounded-[8px] border border-line p-2.5" : "rounded-[8px] bg-sunken p-2.5"}>
+              <li key={i} className={m.role === "user" ? "rounded-[14px] bg-primary-soft px-3.5 py-2.5" : "rounded-[14px] bg-sunken px-3.5 py-2.5"}>
                 <span className="block text-[11.5px] font-semibold text-ink-2">{m.role === "user" ? "Learner" : data.coworker}</span>
                 {m.text}
               </li>

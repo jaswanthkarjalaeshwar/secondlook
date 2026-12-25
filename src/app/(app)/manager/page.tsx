@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { AnalyticsView, RangeFilter } from "@/components/analytics-view";
 import { AssignPanel } from "@/components/assign-panel";
 import { AssignmentsTable } from "@/components/assignments-table";
-import { PageHeader, Section } from "@/components/ui/basics";
+import { PageBody, PageHeader, Section } from "@/components/ui/basics";
 import { assignmentTargets, listAssignments } from "@/server/admin/service";
 import { overview } from "@/server/analytics/metrics";
 import { can } from "@/server/auth/permissions";
@@ -29,7 +29,7 @@ export default async function ManagerPage({ searchParams }: { searchParams: Prom
       >
         <RangeFilter days={days} action="/manager" departments={targets.departments.length > 1 ? targets.departments : undefined} departmentId={departmentId} />
       </PageHeader>
-      <div className="px-6 py-7 lg:px-8">
+      <PageBody>
         <Section title="Assign a simulation" description="A scenario goes only to people whose department matches its workspace.">
           <AssignPanel
             targets={{
@@ -44,10 +44,10 @@ export default async function ManagerPage({ searchParams }: { searchParams: Prom
         <Section title="Assignments" description="Open a row to see who has started and finished.">
           <AssignmentsTable rows={assignments.filter((a) => !departmentId || targets.departments.find((d) => d.id === departmentId)?.vertical === a.vertical)} />
         </Section>
-        <div className="mt-9">
+        <div className="mt-12">
           <AnalyticsView o={o} scope={name} showDepartments={targets.departments.length > 1 && !departmentId} />
         </div>
-      </div>
+      </PageBody>
     </>
   );
 }

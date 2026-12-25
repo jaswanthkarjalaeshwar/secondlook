@@ -2,16 +2,18 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import clsx from "clsx";
-import { ArrowLeft, ChevronDown, ChevronUp, Columns2, Inbox, Pause, Play, RotateCcw, Search, TerminalSquare, X } from "lucide-react";
+import { Activity, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Columns2, FileText, Files, Pause, Play, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import { restart } from "@/app/actions";
+import type { SavedPrompt } from "@/server/prompts/service";
 import type { Artifact } from "@/server/sim/definition";
 import type { TimelineItem } from "@/server/sim/timeline";
 import type { LearnerView } from "@/server/sim/view";
-import { Mark, Notice, Ring } from "../ui/basics";
+import { Avatar, Field, Mark, Notice, Ring } from "../ui/basics";
+import { AppIcon } from "./app-icon";
 import { ArtifactView } from "./artifact-view";
 import { Coworker, type ChatHistoryItem, type CoworkerControls } from "./coworker";
 import { Timeline } from "./timeline";
@@ -68,6 +70,7 @@ export function Workbench({
   initialView,
   initialTimeline,
   history,
+  prompts,
   exploration,
 }: {
   /** True for a what-if copy of a completed attempt. */
@@ -78,6 +81,8 @@ export function Workbench({
   initialView: LearnerView;
   initialTimeline: TimelineItem[];
   history: ChatHistoryItem[];
+  /** The learner's own saved prompts, offered in the coworker panel. */
+  prompts: SavedPrompt[];
 }) {
   const router = useRouter();
   const desktop = useIsDesktop();
@@ -228,13 +233,17 @@ export function Workbench({
 
   // ---- Sources: the department's applications and their documents -------------------------------
   const sources = (
-    <div className="flex h-full min-h-0 flex-col bg-surface">
-      <nav aria-label="Applications" className="border-b border-line p-2">
-        <ul className="grid grid-cols-2 gap-1">
+    <div className="flex h-full min-h-0 flex-col bg-side">
+      <nav aria-label="Applications" className="flex-none px-2.5 pb-2 pt-3">
+        <ul className="grid gap-0.5">
           {view.apps
-            .filter((a) => a.key !== "terminal" || view.terminal)
+            // An application this case never uses would only be a dead end.
+            .filter(
+              (a) => a.key === "messages" || (a.key === "terminal" ? view.terminal : view.artifacts.some((x) => x.app === a.key) || view.actions.some((x) => x.app === a.key)),
+            )
             .map((a) => {
-              const n = a.key === "messages" ? unread : view.artifacts.filter((x) => x.app === a.key).length;
+              const mail = a.key === "messages";
+              const n = mail ? unread : view.artifacts.filter((x) => x.app === a.key).length;
               const on = app === a.key && !query;
               return (
                 <li key={a.key}>
@@ -243,19 +252,24 @@ export function Workbench({
                     aria-pressed={on}
                     onClick={() => selectApp(a.key)}
                     className={clsx(
-                      "flex h-8 w-full items-center justify-between gap-1 rounded-[6px] px-2 text-left text-[12.5px]",
-                      on ? "bg-ink font-semibold text-white" : "hover:bg-sunken",
+                      "flex h-[34px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[14px] transition-colors",
+                      on ? "bg-control font-semibold" : "hover:bg-control/60",
                     )}
                   >
-                    <span className="truncate">{a.label}</span>
-                    {n > 0 ? <span className={clsx("num text-[11px]", a.key === "messages" && !on && "rounded-full bg-primary px-1.5 text-white")}>{n}</span> : null}
+                    <AppIcon app={a.key} className={on ? "text-primary" : "text-ink-2"} />
+                    <span className="min-w-0 flex-1 truncate">{a.label}</span>
+                    {n > 0 ? (
+                      <span className={clsx("num text-[12px]", mail ? "min-w-5 rounded-full bg-fill px-1.5 text-center font-semibold leading-5 text-white" : "text-ink-3")}>
+                        {n}
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               );
             })}
         </ul>
       </nav>
-      <div className="border-b border-line p-2">
+      <div className="flex-none px-2.5 pb-1.5 pt-1">
         {/* Typing filters titles at once. Enter searches inside every document, and that search is recorded. */}
         <form
           role="search"
@@ -269,10 +283,16 @@ export function Workbench({
         >
           <label className="relative block">
             <span className="sr-only">Search all documents</span>
-            <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-ink-3" aria-hidden="true" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search all documents" className="field !pl-8" aria-describedby="search-hint" />
+            <Search size={15} className="pointer-events-none absolute left-2.5 top-[9px] text-ink-3" aria-hidden="true" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search all documents"
+              className="field search-field !min-h-[33px] !py-1 !pl-8 !text-[14px]"
+              aria-describedby="search-hint"
+            />
           </label>
-          <p id="search-hint" className="mt-1 px-0.5 text-[11.5px] text-ink-3">
+          <p id="search-hint" className="mt-1.5 px-1 text-[12px] text-ink-3">
             {deepHits
               ? `${deepHits.ids.length} ${deepHits.ids.length === 1 ? "document contains" : "documents contain"} "${deepHits.q}"`
               : query
@@ -281,13 +301,13 @@ export function Workbench({
           </p>
         </form>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3 pt-1.5">
         {special && !query ? (
-          <p className="px-2 py-3 text-[13px] text-ink-2">
+          <p className="px-2.5 py-3 text-[13px] text-ink-2">
             {app === "messages" ? "Messages arrive as the situation develops." : "Commands run against a simulation. Nothing reaches a real system."}
           </p>
         ) : visibleDocs.length === 0 ? (
-          <p className="px-2 py-3 text-[13px] text-ink-2">{query ? `No document matches "${query}".` : "This application has no documents in this scenario."}</p>
+          <p className="px-2.5 py-3 text-[13px] text-ink-2">{query ? `No document matches "${query}".` : "This application has no documents in this scenario."}</p>
         ) : (
           <ul className="space-y-0.5">
             {visibleDocs.map((a) => (
@@ -296,14 +316,17 @@ export function Workbench({
                   type="button"
                   aria-current={openId === a.id ? "true" : undefined}
                   onClick={() => openArtifact(a.id)}
-                  className={clsx("grid w-full grid-cols-[14px_1fr] items-start gap-2 rounded-[6px] px-2 py-2 text-left", openId === a.id ? "bg-primary-soft" : "hover:bg-sunken")}
+                  className={clsx(
+                    "grid w-full grid-cols-[14px_1fr] items-start gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors",
+                    openId === a.id ? "bg-surface shadow-card" : "hover:bg-control/60",
+                  )}
                 >
                   <span className="mt-1">
                     <Ring seen={a.viewed} fresh={freshId === a.id} />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[13px] font-semibold leading-snug">{a.title}</span>
-                    <span className="block truncate text-[12px] text-ink-3">{a.provenance.source}</span>
+                    <span className="block text-[14px] font-medium leading-snug">{a.title}</span>
+                    <span className="mt-px block truncate text-[12.5px] text-ink-3">{a.provenance.source}</span>
                   </span>
                 </button>
               </li>
@@ -316,11 +339,11 @@ export function Workbench({
 
   // ---- Work surface ------------------------------------------------------------------------------
   const docPane = (a: NonNullable<typeof current>, isCompare: boolean) => (
-    <article className={clsx("min-w-0 px-6 py-5", isCompare && "border-t border-line xl:border-l xl:border-t-0")} aria-label={a.title}>
+    <article className={clsx("rise-in min-w-0 px-5 py-6 sm:px-8", isCompare && "border-t border-line xl:border-l xl:border-t-0")} aria-label={a.title}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[19px] font-semibold leading-snug">{a.title}</h2>
-          {a.summary ? <p className="mt-0.5 text-ink-2">{a.summary}</p> : null}
+          <h2 className="font-display text-[24px] font-bold leading-[1.18] tracking-[-0.02em]">{a.title}</h2>
+          {a.summary ? <p className="mt-1 text-ink-2">{a.summary}</p> : null}
         </div>
         {isCompare ? (
           <button type="button" className="btn btn-quiet btn-sm" onClick={() => setCompareId(null)}>
@@ -335,7 +358,7 @@ export function Workbench({
             </label>
             <select
               id="compare-with"
-              className="field !h-8 !min-h-0 !w-auto !py-0 text-[12.5px]"
+              className="field field-sm !w-auto max-w-[190px]"
               value=""
               disabled={paused}
               onChange={async (e) => {
@@ -358,21 +381,21 @@ export function Workbench({
         ) : null}
       </div>
       {/* Provenance stays with the document: where it came from is part of reading it. */}
-      <dl className="num mt-3 flex flex-wrap gap-x-5 gap-y-1 border-y border-line py-2 text-[12px]" aria-label="Where this document comes from">
-        <div className="flex gap-1.5">
-          <dt className="text-ink-3">Source</dt>
-          <dd>{a.provenance.source}</dd>
-        </div>
-        <div className="flex gap-1.5">
-          <dt className="text-ink-3">Owner</dt>
-          <dd>{a.provenance.owner}</dd>
-        </div>
-        <div className="flex gap-1.5">
-          <dt className="text-ink-3">As of</dt>
-          <dd>{a.provenance.asOf}</dd>
-        </div>
+      <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1.5 rounded-[12px] bg-sunken px-4 py-2.5 text-[13px]" aria-label="Where this document comes from">
+        {(
+          [
+            ["Source", a.provenance.source],
+            ["Owner", a.provenance.owner],
+            ["As of", a.provenance.asOf],
+          ] as const
+        ).map(([k, v]) => (
+          <div key={k} className="flex gap-1.5">
+            <dt className="text-ink-3">{k}</dt>
+            <dd className="font-medium">{v}</dd>
+          </div>
+        ))}
       </dl>
-      <div className="mt-5">
+      <div className="mt-6">
         {docs[a.id] ? (
           <ArtifactView artifact={docs[a.id]} />
         ) : (
@@ -385,15 +408,12 @@ export function Workbench({
   );
 
   const work = (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col bg-surface">
       <div className="min-h-0 flex-1 overflow-y-auto">
         {app === "messages" && !query ? (
-          <div className="px-6 py-5">
-            <h2 className="flex items-center gap-2 text-[17px] font-semibold">
-              <Inbox size={17} aria-hidden="true" />
-              Messages
-            </h2>
-            <ul className="mt-4 max-w-[76ch] divide-y divide-line rounded-[10px] border border-line bg-surface">
+          <div className="mx-auto max-w-[760px] px-5 py-6 sm:px-8">
+            <h2 className="font-display text-[24px] font-bold tracking-[-0.02em]">Messages</h2>
+            <ul className="rows -mx-3 mt-4 [--row-inset:62px]">
               {[...view.messages].reverse().map((m) => {
                 const isOpen = openMessage === m.id;
                 return (
@@ -401,17 +421,18 @@ export function Workbench({
                     <button
                       type="button"
                       aria-expanded={isOpen}
-                      className="grid w-full grid-cols-[10px_1fr_auto] items-start gap-3 px-4 py-3 text-left hover:bg-sunken"
+                      className="grid w-full grid-cols-[8px_36px_1fr_auto] items-start gap-3 rounded-[12px] px-3 py-3.5 text-left transition-colors hover:bg-sunken"
                       onClick={() => {
                         setOpenMessage(isOpen ? null : m.id);
                         if (!m.read) void send({ type: "read", messageId: m.id });
                       }}
                     >
                       <span
-                        className={clsx("mt-1.5 size-2 rounded-full", m.read ? "bg-transparent" : "bg-primary")}
+                        className={clsx("mt-3.5 size-2 rounded-full", m.read ? "bg-transparent" : "bg-fill")}
                         aria-label={m.read ? undefined : "Unread"}
                         role={m.read ? undefined : "img"}
                       />
+                      <Avatar name={m.from} size={36} />
                       <span className="min-w-0">
                         <span className={clsx("block", !m.read && "font-semibold")}>
                           {m.from} <span className="font-normal text-ink-2">· {m.fromTitle}</span>
@@ -425,7 +446,7 @@ export function Workbench({
                           ) : null}
                           {isOpen ? null : m.text}
                         </span>
-                        {isOpen ? <span className="mt-2 block max-w-[68ch] text-[14.5px] leading-relaxed text-ink">{m.text}</span> : null}
+                        {isOpen ? <span className="mt-2 block max-w-[64ch] text-[15px] leading-relaxed text-ink">{m.text}</span> : null}
                       </span>
                       <span className="tag">{m.channel === "inbox" ? "Email" : "Team chat"}</span>
                     </button>
@@ -435,32 +456,29 @@ export function Workbench({
             </ul>
           </div>
         ) : app === "terminal" && !query && view.terminal ? (
-          <div className="flex h-full flex-col px-6 py-5">
-            <h2 className="flex items-center gap-2 text-[17px] font-semibold">
-              <TerminalSquare size={17} aria-hidden="true" />
-              Terminal
-            </h2>
-            <p className="mt-1 max-w-[72ch] text-[13px] text-ink-2">
-              A simulated shell. It accepts the commands listed by <kbd className="num">help</kbd> and returns recorded output. Anything else is refused; nothing you type is
-              executed.
+          <div className="flex h-full flex-col px-5 py-6 sm:px-8">
+            <h2 className="font-display text-[24px] font-bold tracking-[-0.02em]">Terminal</h2>
+            <p className="mt-1 max-w-[72ch] text-[14px] text-ink-2">
+              A simulated shell. It accepts the commands listed by <kbd className="font-mono text-[13px]">help</kbd> and returns recorded output. Anything else is refused; nothing
+              you type is executed.
             </p>
             <div
-              className="num mt-4 min-h-[200px] flex-1 overflow-y-auto rounded-[8px] bg-rail p-3.5 text-[12.5px] leading-relaxed text-rail-ink"
+              className="mt-4 min-h-[200px] flex-1 overflow-y-auto rounded-[14px] bg-console p-4 font-mono text-[13px] leading-relaxed text-console-ink"
               role="log"
               aria-label="Terminal output"
             >
-              {term.length === 0 ? <p className="text-rail-ink-2">Type help to list available commands.</p> : null}
+              {term.length === 0 ? <p className="text-console-ink-2">Type help to list available commands.</p> : null}
               {term.map((t, i) => (
                 <div key={i} className="mb-3">
                   <p>
-                    <span className="text-rail-ink-2">{view.terminal!.host} $</span> {t.cmd}
+                    <span className="text-console-ink-2">{view.terminal!.host} $</span> {t.cmd}
                   </p>
                   <pre className="whitespace-pre-wrap">{t.out}</pre>
                 </div>
               ))}
             </div>
             <form
-              className="mt-2 flex gap-2"
+              className="mt-3 flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 const f = e.currentTarget.elements.namedItem("cmd") as HTMLInputElement;
@@ -471,7 +489,16 @@ export function Workbench({
               <label className="sr-only" htmlFor="cmd">
                 Command
               </label>
-              <input id="cmd" name="cmd" list="cmds" autoComplete="off" spellCheck={false} disabled={paused} placeholder="Type a command, or help" className="field num" />
+              <input
+                id="cmd"
+                name="cmd"
+                list="cmds"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={paused}
+                placeholder="Type a command, or help"
+                className="field font-mono !text-[14px]"
+              />
               <datalist id="cmds">
                 {view.terminal.commands.map((c) => (
                   <option key={c.command} value={c.command} />
@@ -512,8 +539,8 @@ export function Workbench({
           }}
         />
       ) : appActions.length && !query ? (
-        <div className="flex-none border-t border-line bg-surface px-4 py-2.5">
-          <p className="mb-1.5 text-[12px] font-semibold text-ink-2">What you can do in {view.apps.find((a) => a.key === app)?.label}</p>
+        <div className="flex-none border-t border-line px-5 py-3 sm:px-8">
+          <p className="mb-2 text-[13px] text-ink-3">What you can do in {view.apps.find((a) => a.key === app)?.label}</p>
           <div className="flex flex-wrap gap-2">
             {appActions.map((a) => (
               <button
@@ -536,17 +563,17 @@ export function Workbench({
 
   // ---- Assistant side: coworker, claims, decision -----------------------------------------------
   const claims = (
-    <div className="p-4">
-      <h2 className="text-[15px] font-semibold">What {view.coworker.name} is claiming</h2>
-      <p className="mt-1 text-[12.5px] text-ink-2">
+    <div className="px-4 pb-6 pt-2">
+      <h2 className="title-2">What {view.coworker.name} is claiming</h2>
+      <p className="mt-1.5 text-[13.5px] text-ink-2">
         Record your own read of each claim as you investigate. Open the document that settles it first and it is attached as your evidence. This is your working notebook: it is not
         scored, and you will see how it compared afterwards.
       </p>
-      <ul className="mt-4 space-y-4">
+      <ul className="mt-4 space-y-3">
         {view.claims.map((c) => (
-          <li key={c.id} className="border-t border-line pt-3 first:border-t-0 first:pt-0">
-            <p className="text-[14px] leading-snug">&ldquo;{c.text}&rdquo;</p>
-            <div role="group" aria-label={`Your read of: ${c.text}`} className="mt-2 flex flex-wrap gap-1.5">
+          <li key={c.id} className="well p-4">
+            <p className="text-[15px] leading-snug">&ldquo;{c.text}&rdquo;</p>
+            <div role="group" aria-label={`Your read of: ${c.text}`} className="mt-3 flex flex-wrap gap-1.5">
               {VERDICTS.map(([v, label]) => (
                 <button
                   key={v}
@@ -561,24 +588,17 @@ export function Workbench({
                       artifactIds: [...new Set([...(c.mark?.artifactIds ?? []), ...(openId ? [openId] : []), ...(compareId ? [compareId] : [])])],
                     })
                   }
-                  className={clsx(
-                    "h-7 rounded-full border px-2.5 text-[12px]",
-                    c.mark?.verdict === v ? "border-primary bg-primary-soft font-semibold text-primary-hover" : "border-line-strong text-ink-2 hover:bg-sunken",
-                  )}
+                  className="chip"
                 >
                   {label}
                 </button>
               ))}
             </div>
             {c.mark?.artifactIds.length ? (
-              <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Your evidence">
+              <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Your evidence">
                 {c.mark.artifactIds.map((id) => (
                   <li key={id}>
-                    <button
-                      type="button"
-                      onClick={() => openArtifact(id)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-line-strong py-0.5 pl-2 pr-2.5 text-[12px] hover:bg-sunken"
-                    >
+                    <button type="button" onClick={() => openArtifact(id)} className="chip !bg-surface !pl-2.5 shadow-card">
                       <Ring seen label="Opened" />
                       <span className="max-w-[200px] truncate">{title(id)}</span>
                     </button>
@@ -586,11 +606,11 @@ export function Workbench({
                 ))}
               </ul>
             ) : c.mark ? (
-              <p className="mt-1.5 text-[12px] text-ink-3">No document attached. Open one, then choose again to attach it.</p>
+              <p className="mt-2 text-[13px] text-ink-3">No document attached. Open one, then choose again to attach it.</p>
             ) : null}
             <button
               type="button"
-              className="btn btn-quiet btn-sm mt-1.5 !px-0 underline"
+              className="btn btn-link mt-3 text-[13.5px]"
               disabled={paused}
               onClick={() => {
                 controls.current?.challenge(c.id, c.text);
@@ -607,33 +627,36 @@ export function Workbench({
 
   const assistant = (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      <div role="tablist" aria-label="Assistant panels" className="flex flex-none border-b border-line">
-        {(
-          [
-            ["coworker", view.coworker.name],
-            ["claims", `Claims ${marked}/${view.claims.length}`],
-            ["decide", "Decide"],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            role="tab"
-            type="button"
-            id={`tab-${k}`}
-            aria-selected={side === k}
-            aria-controls={`panel-${k}`}
-            onClick={() => setSide(k)}
-            className={clsx("h-10 flex-1 border-b-2 text-[13px] font-semibold", side === k ? "border-accent text-ink" : "border-transparent text-ink-2 hover:text-ink")}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="flex-none px-3.5 pb-2.5 pt-3">
+        <div role="tablist" aria-label="Assistant panels" className="segmented w-full">
+          {(
+            [
+              ["coworker", view.coworker.name],
+              ["claims", `Claims ${marked}/${view.claims.length}`],
+              ["decide", "Decide"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              role="tab"
+              type="button"
+              id={`tab-${k}`}
+              aria-selected={side === k}
+              aria-controls={`panel-${k}`}
+              onClick={() => setSide(k)}
+              className="segment num flex-1 !px-2"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       {/* The coworker stays mounted so a streaming reply survives switching tabs. */}
       <div role="tabpanel" id="panel-coworker" aria-labelledby="tab-coworker" hidden={side !== "coworker"} className="min-h-0 flex-1">
         <Coworker
           runId={runId}
           history={history}
+          prompts={prompts}
           aiMode={aiMode}
           disabled={paused}
           registerControls={registerControls}
@@ -679,42 +702,46 @@ export function Workbench({
 
   return (
     <div className="flex h-dvh flex-col" data-vertical={view.vertical}>
-      <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-3 py-2.5 sm:px-4">
-        <Link href="/home" className="btn btn-quiet btn-sm" aria-label="Leave the simulation. Your progress is saved.">
-          <ArrowLeft size={15} aria-hidden="true" />
+      <header className="material relative z-10 flex flex-none flex-wrap items-center gap-x-2 gap-y-2 border-b border-line px-3 py-2.5 sm:gap-x-4 sm:px-4">
+        <Link href="/home" className="btn btn-quiet btn-sm !pl-1.5 !text-primary" aria-label="Leave the simulation. Your progress is saved.">
+          <ChevronLeft size={18} aria-hidden="true" />
           <span className="hidden sm:inline">Leave</span>
         </Link>
-        <div className="flex min-w-0 basis-[calc(100%-3.5rem)] items-center gap-2.5 sm:basis-auto sm:flex-1 lg:flex-none">
-          <Mark size={16} />
+        <div className="flex min-w-0 flex-1 items-center gap-3 lg:flex-none">
+          <span className="hidden sm:inline-flex">
+            <Mark size={18} />
+          </span>
           <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-semibold leading-tight">{view.title}</h1>
-            <p className="hidden truncate text-[12px] text-ink-2 sm:block">
-              Atlas · {view.studio} · You are the {view.learnerRole}
+            <h1 className="truncate text-[16px] font-semibold leading-tight tracking-[-0.012em]">{view.title}</h1>
+            <p className="hidden truncate text-[13px] text-ink-2 sm:block">
+              {view.studio} · You are the {view.learnerRole}
             </p>
           </div>
         </div>
         <span className={clsx("hidden sm:inline-flex", exploration ? "tag tag-warn" : mode === "assessment" ? "tag tag-primary" : "tag")}>
           {exploration ? "Exploring an alternative: your original result is unchanged" : mode === "assessment" ? "Scored assessment" : "Practice"}
         </span>
-        <div className="flex w-full flex-wrap items-center justify-between gap-x-5 gap-y-1 sm:ml-auto sm:w-auto sm:justify-end">
+        <dl className="order-last flex w-full items-center gap-x-6 px-2 empty:hidden sm:order-none sm:ml-auto sm:w-auto sm:px-0">
           {view.metrics.map((m) => (
-            <div key={m.key} className="text-right" aria-live="polite">
-              <p className="text-[11.5px] text-ink-2">{m.label}</p>
-              <p className={clsx("num text-[15px] font-medium leading-tight", m.goodWhen === "low" ? (m.value > 5 ? "text-bad" : "text-good") : undefined)}>
+            <div key={m.key} className="flex items-baseline gap-2 sm:block sm:text-right" aria-live="polite">
+              <dt className="text-[13px] text-ink-3 sm:text-[12px]">{m.label}</dt>
+              <dd className={clsx("num text-[15px] font-semibold leading-tight", m.goodWhen === "low" ? (m.value > 5 ? "text-bad" : "text-good") : undefined)}>
                 {m.value}
                 {m.unit}
-              </p>
+              </dd>
             </div>
           ))}
           <div className="hidden text-right md:block">
-            <p className="text-[11.5px] text-ink-2">Documents opened</p>
-            <p className="num text-[15px] font-medium leading-tight">
+            <dt className="text-[12px] text-ink-3">Documents opened</dt>
+            <dd className="num text-[15px] font-semibold leading-tight">
               {opened} of {view.artifacts.length}
-            </p>
+            </dd>
           </div>
+        </dl>
+        <div className="flex items-center gap-1 sm:gap-2">
           <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => send({ type: paused ? "resume" : "pause" })}>
             {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
-            {paused ? "Resume" : "Pause"}
+            <span className="sr-only sm:not-sr-only">{paused ? "Resume" : "Pause"}</span>
           </button>
           <form
             action={restart}
@@ -732,24 +759,32 @@ export function Workbench({
       </header>
 
       {view.stages.length ? (
-        <nav aria-label="Stages" className="flex flex-none flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-line bg-ground px-4 py-2">
-          <ol className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <nav aria-label="Stages" className="flex flex-none flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-line bg-ground px-4 py-2">
+          <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             {view.stages.map((s, i) => (
-              <li
-                key={s.id}
-                aria-current={s.current ? "step" : undefined}
-                className={clsx("flex items-center gap-1.5 text-[12.5px]", s.current ? "font-semibold text-ink" : s.reached ? "text-ink-2" : "text-ink-3")}
-              >
-                <span className="ring-mark" data-seen={s.reached && !s.current} role="img" aria-label={s.current ? "Current stage" : s.reached ? "Done" : "Not reached"} />
-                <span className="num">{i + 1}</span> {s.title}
+              <li key={s.id} aria-current={s.current ? "step" : undefined} className={clsx("items-center gap-1.5", s.current ? "flex" : "hidden md:flex")}>
+                {i ? <ChevronRight size={14} className="hidden text-ink-3 md:block" aria-hidden="true" /> : null}
+                <span
+                  className={clsx(
+                    "flex min-h-[28px] items-center gap-1.5 rounded-full px-2.5 text-[13px]",
+                    s.current ? "bg-primary-soft font-semibold text-primary-hover" : s.reached ? "text-ink-2" : "text-ink-3",
+                  )}
+                >
+                  <span className="ring-mark" data-seen={s.reached && !s.current} role="img" aria-label={s.current ? "Current stage" : s.reached ? "Done" : "Not reached"} />
+                  <span className="num">
+                    {i + 1}
+                    <span className="md:hidden"> of {view.stages.length}</span>
+                  </span>{" "}
+                  {s.title}
+                </span>
               </li>
             ))}
           </ol>
-          <p className="min-w-0 flex-1 truncate text-[12.5px] text-ink-2">{view.stages.find((s) => s.current)?.goal}</p>
+          <p className="hidden min-w-0 flex-1 truncate text-[13px] text-ink-2 md:block">{view.stages.find((s) => s.current)?.goal}</p>
           {view.stages.some((s, i) => s.current && i < view.stages.length - 1) ? (
-            <span className="flex items-center gap-2">
-              {view.advanceHint ? <span className="text-[12px] text-ink-3">{view.advanceHint}</span> : null}
-              <button type="button" className="btn btn-secondary btn-sm" disabled={!view.canAdvance || busy || paused} onClick={() => send({ type: "advance" })}>
+            <span className="ml-auto flex items-center gap-3">
+              {view.advanceHint ? <span className="text-[13px] leading-snug text-ink-3">{view.advanceHint}</span> : null}
+              <button type="button" className="btn btn-primary btn-sm" disabled={!view.canAdvance || busy || paused} onClick={() => send({ type: "advance" })}>
                 Move on to: {view.stages[view.stages.findIndex((s) => s.current) + 1]?.title}
               </button>
             </span>
@@ -763,18 +798,18 @@ export function Workbench({
               <Panel defaultSize="20%" minSize="14%" maxSize="32%" className="min-w-0 border-r border-line">
                 {sources}
               </Panel>
-              <Separator className="w-1 bg-transparent transition-colors hover:bg-primary-soft data-[separator=active]:bg-primary" aria-label="Resize documents panel" />
+              <Separator className="-mx-0.5 w-1 bg-transparent transition-colors hover:bg-primary/40 data-[separator=active]:bg-primary" aria-label="Resize documents panel" />
               <Panel minSize="30%" className="min-w-0">
                 {work}
               </Panel>
-              <Separator className="w-1 bg-transparent transition-colors hover:bg-primary-soft data-[separator=active]:bg-primary" aria-label="Resize assistant panel" />
+              <Separator className="-mx-0.5 w-1 bg-transparent transition-colors hover:bg-primary/40 data-[separator=active]:bg-primary" aria-label="Resize assistant panel" />
               <Panel defaultSize="29%" minSize="22%" maxSize="42%" className="min-w-0 border-l border-line">
                 {assistant}
               </Panel>
             </Group>
 
             <section aria-label="Activity and status" className="flex-none border-t border-line bg-surface">
-              <div className="flex items-center gap-1 px-3">
+              <div className="flex h-11 items-center gap-1 px-3">
                 {(
                   [
                     ["activity", `Activity (${timeline.length})`],
@@ -787,12 +822,12 @@ export function Workbench({
                     aria-expanded={drawer === k}
                     aria-controls="drawer-body"
                     onClick={() => setDrawer(drawer === k ? "closed" : k)}
-                    className={clsx("h-9 border-b-2 px-3 text-[12.5px] font-semibold", drawer === k ? "border-accent text-ink" : "border-transparent text-ink-2 hover:text-ink")}
+                    className={clsx("num h-[30px] rounded-[8px] px-3 text-[13px] font-medium", drawer === k ? "bg-control text-ink" : "text-ink-2 hover:bg-control/60")}
                   >
                     {label}
                   </button>
                 ))}
-                <p className="ml-3 hidden min-w-0 truncate text-[12.5px] text-ink-2 xl:block">{timeline.length ? `Latest: ${timeline[timeline.length - 1].title}` : ""}</p>
+                <p className="ml-3 hidden min-w-0 truncate text-[13px] text-ink-3 xl:block">{timeline.length ? `Latest: ${timeline[timeline.length - 1].title}` : ""}</p>
                 <button
                   type="button"
                   className="btn btn-quiet btn-sm ml-auto"
@@ -803,7 +838,7 @@ export function Workbench({
                 </button>
               </div>
               {drawer !== "closed" ? (
-                <div id="drawer-body" className="h-[34vh] max-h-[320px] overflow-y-auto border-t border-line px-5 py-4">
+                <div id="drawer-body" className="h-[34vh] max-h-[320px] overflow-y-auto border-t border-line px-6 py-5">
                   {drawer === "activity" ? <Timeline items={[...timeline].reverse()} /> : status}
                 </div>
               ) : null}
@@ -822,30 +857,36 @@ export function Workbench({
               <div hidden={pane !== "assistant"} className="h-full">
                 {assistant}
               </div>
-              <div hidden={pane !== "activity"} className="h-full overflow-y-auto bg-surface px-4 py-4">
+              <div hidden={pane !== "activity"} className="h-full overflow-y-auto bg-surface px-5 py-5">
                 {status}
-                <h2 className="mb-3 mt-6 text-[14px] font-semibold">Activity</h2>
+                <h2 className="title-2 mb-4 mt-8">Activity</h2>
                 <Timeline items={[...timeline].reverse()} />
               </div>
             </div>
-            <nav aria-label="Workbench sections" className="grid flex-none grid-cols-4 border-t border-line bg-surface">
+            <nav aria-label="Workbench sections" className="material grid flex-none grid-cols-4 border-t border-line pb-[env(safe-area-inset-bottom)]">
               {(
                 [
-                  ["sources", "Sources"],
-                  ["work", "Work"],
-                  ["assistant", view.coworker.name],
-                  ["activity", "Activity"],
+                  ["sources", "Sources", Files],
+                  ["work", "Work", FileText],
+                  ["assistant", view.coworker.name, Sparkles],
+                  ["activity", "Activity", Activity],
                 ] as const
-              ).map(([k, label]) => (
+              ).map(([k, label, Icon]) => (
                 <button
                   key={k}
                   type="button"
                   aria-current={pane === k ? "page" : undefined}
                   onClick={() => setPane(k)}
-                  className={clsx("h-12 border-t-2 text-[12.5px] font-semibold", pane === k ? "border-accent text-ink" : "border-transparent text-ink-2")}
+                  className={clsx("relative flex h-[54px] flex-col items-center justify-center gap-0.5 text-[12px] font-medium", pane === k ? "text-primary" : "text-ink-3")}
                 >
+                  <Icon size={21} strokeWidth={1.8} aria-hidden="true" />
                   {label}
-                  {k === "sources" && unread ? <span className="ml-1 rounded-full bg-primary px-1.5 text-[11px] text-white">{unread}</span> : null}
+                  {k === "sources" && unread ? (
+                    <span className="num absolute left-[calc(50%+6px)] top-1 min-w-[18px] rounded-full bg-fill px-1 text-[11px] font-semibold leading-[18px] text-white">
+                      <span className="sr-only">, unread messages: </span>
+                      {unread}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </nav>
@@ -853,11 +894,11 @@ export function Workbench({
         )}
 
         {paused ? (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[oklch(0.972_0.007_240/0.86)] px-4">
-            <div className="panel max-w-[420px] p-6 text-center shadow-float">
-              <h2 className="text-[18px] font-semibold">Session paused</h2>
-              <p className="mt-1 text-ink-2">Everything is saved. You can close this tab and come back; the simulated world waits for you.</p>
-              <button type="button" className="btn btn-primary mt-4" disabled={busy} onClick={() => send({ type: "resume" })}>
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-ground/80 px-4 backdrop-blur-xl">
+            <div className="panel max-w-[420px] p-8 text-center !shadow-float">
+              <h2 className="title-2">Session paused</h2>
+              <p className="mt-1.5 text-ink-2">Everything is saved. You can close this tab and come back; the simulated world waits for you.</p>
+              <button type="button" className="btn btn-primary mt-5" disabled={busy} onClick={() => send({ type: "resume" })}>
                 <Play size={14} aria-hidden="true" />
                 Resume
               </button>
@@ -867,10 +908,10 @@ export function Workbench({
 
         {toast ? (
           <div className="pointer-events-none absolute inset-x-0 bottom-16 z-30 flex justify-center px-4 lg:bottom-14">
-            <div className="rise-in pointer-events-auto w-full max-w-[640px] shadow-float">
+            <div className="rise-in pointer-events-auto w-full max-w-[640px] rounded-[14px] bg-raised shadow-float">
               <Notice tone={toast.tone === "bad" ? "bad" : "info"} title={toast.tone === "bad" ? "That did not go through" : "What happened"}>
                 {toast.text}{" "}
-                <button type="button" className="ml-1 underline" onClick={() => setToast(null)}>
+                <button type="button" className="ml-1 font-medium text-primary hover:underline" onClick={() => setToast(null)}>
                   Dismiss
                 </button>
               </Notice>
@@ -885,9 +926,9 @@ export function Workbench({
 function StatusItem({ label, value, note }: { label: string; value: string; note: string }) {
   return (
     <div>
-      <dt className="text-[12px] text-ink-2">{label}</dt>
-      <dd className="num text-[15px] font-medium">{value}</dd>
-      <dd className="text-[12px] text-ink-3">{note}</dd>
+      <dt className="text-[13px] text-ink-2">{label}</dt>
+      <dd className="num text-[17px] font-semibold tracking-[-0.012em]">{value}</dd>
+      <dd className="text-[12.5px] text-ink-3">{note}</dd>
     </div>
   );
 }
@@ -910,42 +951,46 @@ function Desk({
   onOpenDoc: (id: string) => void;
   onDecide: () => void;
 }) {
-  const waiting = view.messages.filter((m) => m.channel === "inbox").slice(-2);
+  const inbox = view.messages.filter((m) => m.channel === "inbox");
+  const waiting = (inbox.length ? inbox : view.messages).slice(-2);
   const apps = view.apps.filter((a) => a.key !== "messages" && (a.key !== "terminal" || view.terminal));
   return (
-    <div className="mx-auto max-w-[860px] px-6 py-8">
-      <p className="text-[12.5px] text-ink-2">
+    <div className="mx-auto max-w-[860px] px-5 py-8 sm:px-8 sm:py-10">
+      <p className="text-[14px] text-ink-3">
         Your assignment · about {view.estimatedMinutes} minutes · {mode === "assessment" ? "scored" : "practice"}
       </p>
-      <h2 className="mt-1 font-display text-[clamp(24px,3vw,32px)] leading-[1.15] tracking-[-0.01em]">{view.objective}</h2>
-      <p className="mt-4 max-w-[66ch] text-[15px] leading-relaxed text-ink-2">{view.brief}</p>
+      <h2 className="mt-1.5 max-w-[26ch] font-display text-[clamp(26px,3vw,34px)] font-bold leading-[1.12] tracking-[-0.024em]">{view.objective}</h2>
+      <p className="mt-4 max-w-[64ch] text-[16px] leading-relaxed text-ink-2">{view.brief}</p>
 
-      <div className="mt-8 grid gap-x-10 gap-y-8 md:grid-cols-2">
+      <div className="mt-9 grid gap-x-6 gap-y-8 md:grid-cols-2">
         <section aria-labelledby="desk-waiting">
-          <h3 id="desk-waiting" className="text-[14px] font-semibold">
+          <h3 id="desk-waiting" className="title-3">
             Who is waiting on you
           </h3>
-          <ul className="mt-2 divide-y divide-line border-y border-line">
+          <ul className="well rows mt-3 [--row-inset:16px]">
             {waiting.map((m) => (
-              <li key={m.id} className="py-2.5">
-                <p className="text-[13px]">
-                  <span className="font-semibold">{m.from}</span>
-                  <span className="text-ink-2"> · {m.fromTitle}</span>
-                </p>
-                <p className="mt-0.5 line-clamp-2 text-[13.5px] text-ink-2">{m.text}</p>
+              <li key={m.id} className="flex gap-3 px-4 py-3.5">
+                <Avatar name={m.from} size={34} />
+                <div className="min-w-0">
+                  <p className="text-[14px]">
+                    <span className="font-semibold">{m.from}</span>
+                    <span className="text-ink-3"> · {m.fromTitle}</span>
+                  </p>
+                  <p className="mt-0.5 line-clamp-2 text-[14px] text-ink-2">{m.text}</p>
+                </div>
               </li>
             ))}
           </ul>
-          <button type="button" className="btn btn-quiet btn-sm mt-2 !px-0" onClick={() => onOpenApp("messages")}>
+          <button type="button" className="btn btn-link ml-1 mt-3 text-[14px]" onClick={() => onOpenApp("messages")}>
             Open messages{unread ? ` (${unread} unread)` : ""}
           </button>
         </section>
 
         <section aria-labelledby="desk-apps">
-          <h3 id="desk-apps" className="text-[14px] font-semibold">
+          <h3 id="desk-apps" className="title-3">
             Where the evidence lives
           </h3>
-          <ul className="mt-2 divide-y divide-line border-y border-line">
+          <ul className="well rows mt-3 overflow-hidden [--row-inset:44px]">
             {apps.map((a) => {
               const docs = view.artifacts.filter((x) => x.app === a.key);
               if (!docs.length && a.key !== "terminal") return null;
@@ -954,16 +999,17 @@ function Desk({
                   <button
                     type="button"
                     onClick={() => (docs.length === 1 ? onOpenDoc(docs[0].id) : onOpenApp(a.key))}
-                    className="flex w-full items-center justify-between gap-3 py-2 text-left hover:text-primary"
+                    className="flex min-h-[46px] w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-control/60"
                   >
-                    <span className="font-semibold">{a.label}</span>
-                    <span className="flex items-center gap-2 text-[12.5px] text-ink-2">
+                    <AppIcon app={a.key} className="text-primary" />
+                    <span className="min-w-0 flex-1 truncate font-medium">{a.label}</span>
+                    <span className="num text-[13px] text-ink-3">
                       {a.key === "terminal" ? "Simulated shell" : `${docs.filter((d) => d.viewed).length} of ${docs.length} opened`}
-                      <span className="flex gap-1" aria-hidden="true">
-                        {docs.map((d) => (
-                          <Ring key={d.id} seen={d.viewed} />
-                        ))}
-                      </span>
+                    </span>
+                    <span className="flex gap-1" aria-hidden="true">
+                      {docs.map((d) => (
+                        <Ring key={d.id} seen={d.viewed} />
+                      ))}
                     </span>
                   </button>
                 </li>
@@ -973,10 +1019,10 @@ function Desk({
         </section>
       </div>
 
-      <p className="mt-8 max-w-[66ch] text-[13.5px] text-ink-2">
+      <p className="mt-9 max-w-[64ch] text-[15px] text-ink-2">
         {opened === 0 ? "Start anywhere. " : ""}
-        {view.coworker.name} has already made a recommendation, in the panel beside this one. When you have seen enough,{" "}
-        <button type="button" className="font-semibold text-primary underline" onClick={onDecide}>
+        {view.coworker.name} has already made a recommendation. When you have seen enough,{" "}
+        <button type="button" className="font-medium text-primary hover:underline" onClick={onDecide}>
           record your decision
         </button>
         . More than one answer can be defensible.
@@ -1002,9 +1048,9 @@ function ActionComposer({ action, busy, onClose, onConfirm }: { action: Action; 
             {spec.label}
           </label>
           {initial ? (
-            <span className="flex items-center gap-2 text-[12px] text-ink-2">
+            <span className="flex items-center gap-2 text-[13px] text-ink-2">
               {value === initial ? "This is the AI's draft, unedited." : "Edited from the AI's draft."}
-              <button type="button" className="underline" onClick={() => setValue(initial)} disabled={value === initial}>
+              <button type="button" className="font-medium text-primary hover:underline disabled:opacity-50" onClick={() => setValue(initial)} disabled={value === initial}>
                 Restore the draft
               </button>
             </span>
@@ -1015,11 +1061,11 @@ function ActionComposer({ action, busy, onClose, onConfirm }: { action: Action; 
           rows={initial ? 6 : 4}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="field text-[14px] leading-relaxed"
+          className="field leading-relaxed"
           aria-describedby="act-hint"
           autoFocus
         />
-        <p id="act-hint" className="mt-1 text-[12px] text-ink-3">
+        <p id="act-hint" className="mt-1 text-[13px] text-ink-3">
           At least {spec.minLength} characters. {value.trim().length} so far.
         </p>
       </>
@@ -1030,11 +1076,8 @@ function ActionComposer({ action, busy, onClose, onConfirm }: { action: Action; 
         <legend className="mb-1.5 text-[13px] font-semibold">{spec.label}</legend>
         <div className="grid gap-1.5 md:grid-cols-2">
           {spec.options.map((o) => (
-            <label
-              key={o.id}
-              className="flex cursor-pointer items-start gap-2.5 rounded-[6px] border border-line-strong p-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary-soft"
-            >
-              <input type="radio" name="choice" value={o.id} checked={value === o.id} onChange={() => setValue(o.id)} className="mt-1 accent-[var(--primary)]" />
+            <label key={o.id} className="option !gap-3 !px-4 !py-3">
+              <input type="radio" name="choice" value={o.id} checked={value === o.id} onChange={() => setValue(o.id)} className="check mt-0.5" />
               <span>{o.label}</span>
             </label>
           ))}
@@ -1061,7 +1104,7 @@ function ActionComposer({ action, busy, onClose, onConfirm }: { action: Action; 
           />
           <span className="text-ink-2">{spec.unit}</span>
         </div>
-        <p className="mt-1 text-[12px] text-ink-3">
+        <p className="mt-1 text-[13px] text-ink-3">
           Between {spec.min} and {spec.max}.
         </p>
       </>
@@ -1071,7 +1114,7 @@ function ActionComposer({ action, busy, onClose, onConfirm }: { action: Action; 
     <section
       role="region"
       aria-label={`Action: ${action.label}`}
-      className="rise-in max-h-[62%] flex-none overflow-y-auto border-t-2 border-accent bg-surface px-4 py-3.5"
+      className="rise-in relative z-10 max-h-[62%] flex-none overflow-y-auto rounded-t-[20px] bg-raised px-5 py-5 shadow-float sm:px-8"
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
       <form
@@ -1082,23 +1125,23 @@ function ActionComposer({ action, busy, onClose, onConfirm }: { action: Action; 
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[12px] font-semibold text-ink-2">{KIND_WORD[action.kind]}</p>
-            <h2 className="text-[16px] font-semibold">{action.label}</h2>
+            <p className="text-[13px] text-ink-3">{KIND_WORD[action.kind]}</p>
+            <h2 className="title-2">{action.label}</h2>
             <p className="mt-0.5 max-w-[78ch] text-ink-2">{action.description}</p>
           </div>
-          <button type="button" className="btn btn-quiet !h-8 !w-8 !p-0" aria-label="Close without doing this" onClick={onClose}>
+          <button type="button" className="btn btn-secondary btn-icon btn-sm" aria-label="Close without doing this" onClick={onClose}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
-        {field ? <div className="mt-3 max-w-[820px]">{field}</div> : null}
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+        {field ? <div className="mt-4 max-w-[820px]">{field}</div> : null}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <button type="submit" className={action.kind === "authorize" ? "btn btn-danger" : "btn btn-primary"} disabled={!ready || busy}>
             {action.label}
           </button>
           <button type="button" className="btn btn-quiet" onClick={onClose}>
             Cancel
           </button>
-          <p className="text-[12.5px] text-ink-2">This changes the simulated company and is recorded on your activity log.</p>
+          <p className="text-[13px] text-ink-3">This changes the simulated company and is recorded on your activity log.</p>
         </div>
       </form>
     </section>
@@ -1127,56 +1170,56 @@ function Decide({
   const labels = ["", "A guess", "Unsure", "Fairly sure", "Confident", "Certain"];
   return (
     <form
-      className="p-4"
+      className="px-4 pb-6 pt-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (ready) setConfirming(true);
       }}
     >
-      <h2 className="text-[15px] font-semibold">{view.decision.prompt}</h2>
-      <p className="mt-1 text-[12.5px] text-ink-2">More than one answer can be defensible. What matters is that yours follows from what you found.</p>
+      <h2 className="title-2">{view.decision.prompt}</h2>
+      <p className="mt-1.5 text-[13.5px] text-ink-2">More than one answer can be defensible. What matters is that yours follows from what you found.</p>
       <fieldset className="mt-4">
         <legend className="sr-only">Your decision</legend>
         <div className="space-y-2">
           {view.decision.options.map((o) => (
-            <label
-              key={o.id}
-              className="flex cursor-pointer items-start gap-2.5 rounded-[8px] border border-line-strong p-3 has-[:checked]:border-primary has-[:checked]:bg-primary-soft"
-            >
-              <input type="radio" name="option" value={o.id} checked={optionId === o.id} onChange={() => setOptionId(o.id)} className="mt-1 accent-[var(--primary)]" />
+            <label key={o.id} className="option">
+              <input type="radio" name="option" value={o.id} checked={optionId === o.id} onChange={() => setOptionId(o.id)} className="check mt-0.5" />
               <span>
                 <span className="block font-semibold">{o.label}</span>
-                <span className="text-[13px] text-ink-2">{o.description}</span>
+                <span className="text-[14px] text-ink-2">{o.description}</span>
               </span>
             </label>
           ))}
         </div>
       </fieldset>
-      <label htmlFor="rationale" className="mb-1.5 mt-5 block text-[13px] font-semibold">
-        {view.decision.rationalePrompt}
-      </label>
-      <textarea id="rationale" rows={6} value={rationale} onChange={(e) => setRationale(e.target.value)} className="field" aria-describedby="rationale-hint" />
-      <p id="rationale-hint" className="mt-1 text-[12px] text-ink-3">
-        {rationale.trim().length < 40
-          ? `A couple of sentences at least (${40 - rationale.trim().length} more characters).`
-          : "Your reasoning is kept with the session so a reviewer can read it."}
-      </p>
-      <fieldset className="mt-5">
+      <Field
+        id="rationale"
+        label={view.decision.rationalePrompt}
+        className="mt-6"
+        hint={
+          rationale.trim().length < 40
+            ? `A couple of sentences at least (${40 - rationale.trim().length} more characters).`
+            : "Your reasoning is kept with the session so a reviewer can read it."
+        }
+      >
+        <textarea id="rationale" rows={5} value={rationale} onChange={(e) => setRationale(e.target.value)} className="field" aria-describedby="rationale-hint" />
+      </Field>
+      <fieldset className="mt-6">
         <legend className="text-[13px] font-semibold">How confident are you?</legend>
         <div className="mt-2 grid grid-cols-5 gap-1.5">
           {[1, 2, 3, 4, 5].map((n) => (
             <label
               key={n}
-              className="cursor-pointer rounded-[6px] border border-line-strong px-1 py-2 text-center has-[:checked]:border-primary has-[:checked]:bg-primary-soft has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary"
+              className="option !block !px-1 !py-2 text-center has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-primary/70"
             >
               <input type="radio" name="confidence" value={n} checked={confidence === n} onChange={() => setConfidence(n)} className="sr-only" />
-              <span className="num block text-[15px] font-medium">{n}</span>
-              <span className="block text-[11px] leading-tight text-ink-2">{labels[n]}</span>
+              <span className="num block text-[17px] font-semibold">{n}</span>
+              <span className="block text-[11.5px] leading-tight text-ink-2">{labels[n]}</span>
             </label>
           ))}
         </div>
       </fieldset>
-      <div className="mt-5 flex flex-wrap gap-2">
+      <div className="mt-6 flex flex-wrap gap-2">
         <button type="submit" className="btn btn-primary flex-1" disabled={!ready || busy || paused || !view.canDecide}>
           Submit decision
         </button>
@@ -1185,22 +1228,22 @@ function Decide({
         </button>
       </div>
       {!view.canDecide ? (
-        <p className="mt-2 text-[12.5px] text-ink-2" role="status">
+        <p className="mt-3 text-[13.5px] text-ink-2" role="status">
           You can submit once you reach the final stage, {view.stages[view.stages.length - 1]?.title}. Until then you can save a draft.
         </p>
       ) : null}
 
       <Dialog.Root open={confirming} onOpenChange={setConfirming}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-[oklch(0.24_0.035_258/0.35)]" />
-          <Dialog.Content className="fixed left-1/2 top-[22vh] z-50 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 rounded-[10px] border border-line bg-surface p-5 shadow-float">
-            <Dialog.Title className="text-[17px] font-semibold">Submit and end the session?</Dialog.Title>
-            <Dialog.Description className="mt-1 text-ink-2">
+          <Dialog.Overlay className="scrim" />
+          <Dialog.Content className="sheet top-[22vh] w-[min(460px,calc(100vw-32px))] p-6">
+            <Dialog.Title className="title-2">Submit and end the session?</Dialog.Title>
+            <Dialog.Description className="mt-2 text-ink-2">
               You chose: <strong className="text-ink">{view.decision.options.find((o) => o.id === optionId)?.label}</strong>. After this you will see what happened next and how
               your judgement held up. You cannot change the decision afterwards.
             </Dialog.Description>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className="btn btn-quiet" onClick={() => setConfirming(false)}>
+            <div className="mt-6 flex justify-end gap-2">
+              <button type="button" className="btn btn-secondary" onClick={() => setConfirming(false)}>
                 Keep working
               </button>
               <button

@@ -6,6 +6,7 @@ import { AuthError } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
 import { getDb, schema } from "@/server/db/client";
 import type { RunState } from "@/server/sim/engine";
+import { listPrompts } from "@/server/prompts/service";
 import { getOwnRun, listEvents, loadDefinition } from "@/server/sim/service";
 import { buildTimeline } from "@/server/sim/timeline";
 import { toLearnerView } from "@/server/sim/view";
@@ -36,6 +37,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
       aiMode={runtimeMode()}
       initialView={toLearnerView(def, run.state as RunState)}
       initialTimeline={buildTimeline(def, events, false)}
+      prompts={await listPrompts(actor)}
       history={chat.map((m) => ({ role: m.role, text: m.text, cites: (m.meta as { cites?: string[] }).cites ?? [] }))}
     />
   );

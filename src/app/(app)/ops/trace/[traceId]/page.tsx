@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { fmtDate, PageHeader, Stat } from "@/components/ui/basics";
+import { fmtDate, PageBody, PageHeader, Stat, Stats } from "@/components/ui/basics";
 import { can } from "@/server/auth/permissions";
 import { requireActor } from "@/server/auth/session";
 import { getDb, schema } from "@/server/db/client";
@@ -63,22 +63,21 @@ export default async function TracePage({ params }: { params: Promise<{ traceId:
             Back to AI operations
           </Link>
         }
-      >
-        <dl className="mt-5 grid max-w-[900px] grid-cols-2 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
+      />
+      <PageBody>
+        <Stats className="mb-6 md:!grid-cols-3 lg:!grid-cols-6">
           <Stat label="Operations" value={spans.length} />
           <Stat label="Failures" value={failures} tone={failures ? "bad" : undefined} />
           <Stat label="Tokens in" value={inputTokens.toLocaleString("en-US")} />
           <Stat label="Tokens out" value={outputTokens.toLocaleString("en-US")} />
           <Stat label="Cost" value={costUnknown ? "Unknown" : `$${cost.toFixed(4)}`} basis={costUnknown ? "A model in this trace has no price" : "Estimated"} />
           <Stat label="Agents" value={agents.length ? agents.join(", ") : "None"} />
-        </dl>
+        </Stats>
         {runId ? (
-          <p className="mt-3 text-[12.5px] text-ink-2">
-            Session run: <span className="num">{runId}</span>
+          <p className="mb-3 px-1 text-[13px] text-ink-2">
+            Session run: <span className="font-mono text-[12px]">{runId}</span>
           </p>
         ) : null}
-      </PageHeader>
-      <div className="px-6 py-7 lg:px-8">
         <div className="panel overflow-x-auto">
           <table className="table-base">
             <thead>
@@ -109,7 +108,7 @@ export default async function TracePage({ params }: { params: Promise<{ traceId:
               {ordered.map(({ span: s, depth }) => (
                 <tr key={s.id}>
                   <td className="num text-right">+{Math.round((+s.startedAt - t0) / 1000)}s</td>
-                  <td className="num">
+                  <td className="font-mono text-[12.5px]">
                     <span style={{ paddingLeft: `${depth * 16}px` }} className={depth ? "inline-block border-l border-line pl-2" : undefined}>
                       {s.name}
                     </span>
@@ -133,7 +132,7 @@ export default async function TracePage({ params }: { params: Promise<{ traceId:
                   <td className="num text-right">{s.inputTokens === null && s.outputTokens === null ? "" : `${s.inputTokens ?? 0} / ${s.outputTokens ?? 0}`}</td>
                   <td className="num text-right">{s.costState === "unknown" ? "Unknown" : s.costState === "none" ? "" : `$${(s.costUsd ?? 0).toFixed(4)}`}</td>
                   <td>{s.status === "ok" ? <span className="tag tag-good">OK</span> : <span className="tag tag-bad">{s.errorCategory ?? "Error"}</span>}</td>
-                  <td className="num text-[12px] text-ink-2">
+                  <td className="font-mono text-[12px] text-ink-2">
                     {Object.entries((s.attrs ?? {}) as Record<string, unknown>)
                       .map(([k, v]) => `${k}=${v}`)
                       .join("  ")}
@@ -143,7 +142,7 @@ export default async function TracePage({ params }: { params: Promise<{ traceId:
             </tbody>
           </table>
         </div>
-      </div>
+      </PageBody>
     </>
   );
 }

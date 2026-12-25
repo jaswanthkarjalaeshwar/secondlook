@@ -34,7 +34,7 @@ export function AssignPanel({ targets }: { targets: Targets }) {
   if (!targets.scenarios.length) return <p className="text-ink-2">There are no published scenarios for the departments you manage.</p>;
   return (
     <form
-      className="panel grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-[1.4fr_0.8fr_0.8fr_1.2fr_0.9fr_auto] xl:items-end"
+      className="panel grid gap-4 p-6 sm:grid-cols-2 lg:grid-cols-6"
       onSubmit={(e) => {
         e.preventDefault();
         setMsg(null);
@@ -44,8 +44,8 @@ export function AssignPanel({ targets }: { targets: Targets }) {
         });
       }}
     >
-      <div>
-        <label htmlFor="as-s" className="mb-1 block text-[12.5px] font-semibold">
+      <div className="lg:col-span-4">
+        <label htmlFor="as-s" className="mb-1.5 block text-[13px] font-semibold">
           Scenario
         </label>
         <select id="as-s" className="field" value={scenarioId} onChange={(e) => setScenarioId(e.target.value)}>
@@ -56,8 +56,8 @@ export function AssignPanel({ targets }: { targets: Targets }) {
           ))}
         </select>
       </div>
-      <div>
-        <label htmlFor="as-m" className="mb-1 block text-[12.5px] font-semibold">
+      <div className="lg:col-span-2">
+        <label htmlFor="as-m" className="mb-1.5 block text-[13px] font-semibold">
           Type
         </label>
         <select id="as-m" className="field" value={mode} onChange={(e) => setMode(e.target.value as "practice" | "assessment")}>
@@ -65,8 +65,8 @@ export function AssignPanel({ targets }: { targets: Targets }) {
           <option value="assessment">Scored assessment</option>
         </select>
       </div>
-      <div>
-        <label htmlFor="as-t" className="mb-1 block text-[12.5px] font-semibold">
+      <div className="lg:col-span-2">
+        <label htmlFor="as-t" className="mb-1.5 block text-[13px] font-semibold">
           Assign by
         </label>
         <select
@@ -84,8 +84,8 @@ export function AssignPanel({ targets }: { targets: Targets }) {
           <option value="user">Individual</option>
         </select>
       </div>
-      <div>
-        <label htmlFor="as-id" className="mb-1 block text-[12.5px] font-semibold">
+      <div className="lg:col-span-2">
+        <label htmlFor="as-id" className="mb-1.5 block text-[13px] font-semibold">
           Who
         </label>
         <select id="as-id" className="field" value={chosen} onChange={(e) => setTargetId(e.target.value)}>
@@ -96,20 +96,22 @@ export function AssignPanel({ targets }: { targets: Targets }) {
           ))}
         </select>
       </div>
-      <div>
-        <label htmlFor="as-d" className="mb-1 block text-[12.5px] font-semibold">
+      <div className="lg:col-span-2">
+        <label htmlFor="as-d" className="mb-1.5 block text-[13px] font-semibold">
           Due date (optional)
         </label>
         <input id="as-d" type="date" className="field" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
       </div>
-      <button type="submit" className="btn btn-primary" disabled={pending || !chosen}>
-        {pending ? "Assigning" : "Assign"}
-      </button>
-      {msg ? (
-        <p role={msg.ok ? "status" : "alert"} className={`md:col-span-2 xl:col-span-6 text-[13px] ${msg.ok ? "text-good" : "text-bad"}`}>
-          {msg.text}
-        </p>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-4 sm:col-span-2 lg:col-span-6">
+        <button type="submit" className="btn btn-primary" disabled={pending || !chosen}>
+          {pending ? "Assigning" : "Assign"}
+        </button>
+        {msg ? (
+          <p role={msg.ok ? "status" : "alert"} className={`text-[14px] font-medium ${msg.ok ? "text-good" : "text-bad"}`}>
+            {msg.text}
+          </p>
+        ) : null}
+      </div>
     </form>
   );
 }

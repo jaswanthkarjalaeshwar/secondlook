@@ -2,7 +2,7 @@ import { inArray } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { demoSignIn } from "@/app/actions";
-import { Mark } from "@/components/ui/basics";
+import { Avatar, Mark } from "@/components/ui/basics";
 import { demoAccessEnabled, getActor, homeFor } from "@/server/auth/session";
 import { getDb, schema } from "@/server/db/client";
 import { PasswordForm } from "./password-form";
@@ -40,41 +40,43 @@ export default async function LoginPage() {
     : [];
 
   return (
-    <main className="mx-auto grid min-h-dvh max-w-[1040px] items-start gap-10 px-5 py-12 md:grid-cols-[minmax(0,380px)_1fr] md:py-20">
+    <main
+      className={`mx-auto grid min-h-dvh items-start gap-12 px-5 py-10 sm:py-16 ${demo ? "max-w-[980px] md:grid-cols-[minmax(0,380px)_1fr] md:items-center" : "max-w-[420px] content-center"}`}
+    >
       <div>
         <Link href="/" className="inline-flex items-center gap-2.5">
-          <Mark />
-          <span className="text-[17px] font-semibold">SecondLook</span>
+          <Mark size={20} />
+          <span className="text-[18px] font-semibold tracking-[-0.02em]">SecondLook</span>
         </Link>
-        <h1 className="mt-8 font-display text-[34px] leading-[1.1] tracking-[-0.015em]">Sign in</h1>
-        <p className="mt-2 text-ink-2">One sign-in for every department. What you see after it depends on your role.</p>
+        <h1 className="title-1 mt-10 !text-[40px]">Sign in</h1>
+        <p className="mt-2 text-[17px] text-ink-2">One sign-in for every department. What you see after it depends on your role.</p>
         <PasswordForm />
-        <p className="mt-5 text-[13px] text-ink-2">Single sign-on is configured per organization by an administrator.</p>
+        <p className="mt-6 text-[14px] text-ink-3">Forgot your password, or new here? Ask your administrator for a sign-in link. It lets you choose a password yourself.</p>
       </div>
 
       {demo ? (
-        <section aria-labelledby="demo-h" className="panel p-5 md:mt-[84px]">
-          <h2 id="demo-h" className="text-[16px] font-semibold">
-            Local demo access
-          </h2>
-          <p className="mt-2">
-            <span className="tag tag-warn">Development builds only</span>
-          </p>
-          <p className="mt-2 text-[13px] text-ink-2">
-            Signs you in as a seeded employee of Atlas, a fictional company, without a password. This panel is removed when NODE_ENV is production. Every person listed is
-            synthetic: the names, job titles and <span className="num">.example</span> addresses belong to nobody.
-          </p>
-          <ul className="mt-4 divide-y divide-line">
+        <section aria-labelledby="demo-h" className="panel overflow-hidden">
+          <div className="px-6 pb-4 pt-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="demo-h" className="title-2">
+                Try it as someone at Atlas
+              </h2>
+              <span className="tag tag-warn">Development builds only</span>
+            </div>
+            <p className="mt-1.5 text-[14px] text-ink-2">
+              No password needed. Atlas is fictional and every person listed is synthetic. This panel does not exist in a production build.
+            </p>
+          </div>
+          <ul className="rows border-t border-line [--row-inset:76px]">
             {DEMO.map(([email, what]) => {
               const p = people.find((x) => x.email === email);
               if (!p) return null;
               return (
-                <li key={email} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{p.name}</p>
-                    <p className="truncate text-[12.5px] text-ink-2">
-                      {what} · {p.title}
-                    </p>
+                <li key={email} className="flex items-center gap-4 px-6 py-2.5">
+                  <Avatar name={p.name} size={36} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-semibold leading-tight">{p.name}</p>
+                    <p className="truncate text-[13px] text-ink-3">{what}</p>
                   </div>
                   <form action={demoSignIn}>
                     <input type="hidden" name="userId" value={p.id} />

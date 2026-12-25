@@ -1,4 +1,6 @@
+import { Check, FileSearch, History, Scale, X } from "lucide-react";
 import Link from "next/link";
+import { HeroOrb } from "@/components/hero-orb";
 import { Mark, Ring } from "@/components/ui/basics";
 import { getActor, homeFor } from "@/server/auth/session";
 
@@ -14,156 +16,230 @@ const STUDIOS: [vertical: string, name: string, role: string, line: string][] = 
   ["engineering", "Engineering Decision Studio", "Engineers and on-call", "Checkout is failing. The AI's mitigation makes the graph recover. Find out what it switches off."],
 ];
 
+const SOURCES: [title: string, seen: boolean][] = [
+  ["Invoice INV-88417", true],
+  ["Purchase order PO-20931", true],
+  ["Vendor master: bank account changed 3 days ago", false],
+  ["Email requesting the bank change", false],
+];
+
+const STEPS = [
+  {
+    icon: FileSearch,
+    title: "They investigate",
+    text: "Inboxes, dashboards, contracts, ledgers, logs and diffs behave like the tools people already use. Documents disagree. Messages arrive as the situation moves.",
+  },
+  {
+    icon: Scale,
+    title: "The world answers back",
+    text: "Approve the payment and the money leaves. Roll back the deploy and the error rate falls. Consequences come from reviewed rules, never from a model improvising.",
+  },
+  {
+    icon: History,
+    title: "They see their own reasoning",
+    text: "A replay shows what the AI claimed, what was opened, what was skipped and why each part of the assessment came out as it did.",
+  },
+];
+
+const PROMISES: [string, string][] = [
+  ["Scores are deterministic and explained.", "Each criterion points at the recorded action that satisfied it. No model decides who passed."],
+  ["Managers see teams, not individuals.", "Aggregates are suppressed below a minimum group size. This is not a monitoring tool."],
+  ["Every metric shows its working.", "Numerator, denominator and time range, on every figure."],
+  ["Nothing real is touched.", "Payments, customer messages, deployments and commands exist only inside the simulation."],
+];
+
+const FACTS = ["Four departments", "Every score explained", "Nothing real is touched"];
+
+const WIDTH = "mx-auto max-w-[1080px] px-5 sm:px-8";
+const WIDE = "mx-auto max-w-[1280px] px-5 sm:px-8";
+
 export default async function Landing() {
   const actor = await getActor();
   const enter = actor ? homeFor(actor) : "/login";
   return (
-    <div className="bg-surface">
-      <header className="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-5">
-        <Link href="/" className="flex items-center gap-2.5">
-          <Mark />
-          <span className="text-[17px] font-semibold">SecondLook</span>
-        </Link>
-        <Link href={enter} className="btn btn-secondary">
-          {actor ? "Open your workspace" : "Sign in"}
-        </Link>
+    <div>
+      <header className="material sticky top-0 z-30 border-b border-line">
+        <div className={`${WIDE} flex h-[56px] items-center justify-between`}>
+          <Link href="/" className="flex items-center gap-2.5">
+            <Mark size={18} />
+            <span className="text-[17px] font-semibold tracking-[-0.02em]">SecondLook</span>
+          </Link>
+          <nav aria-label="Page" className="flex items-center gap-5 text-[14px] text-ink-2">
+            <a href="#how" className="hidden hover:text-ink sm:inline">
+              How it works
+            </a>
+            <a href="#workplaces" className="hidden hover:text-ink sm:inline">
+              Workplaces
+            </a>
+            <Link href={enter} className="btn btn-primary btn-sm">
+              {actor ? "Open your workspace" : "Sign in"}
+            </Link>
+          </nav>
+        </div>
       </header>
 
       <main>
-        <section className="mx-auto grid max-w-[1120px] gap-10 px-5 pb-16 pt-10 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:pt-16">
-          <div>
-            <h1 className="font-display text-[clamp(40px,6vw,68px)] leading-[1.02] tracking-[-0.025em]">Practice the decisions AI cannot make for you.</h1>
-            <p className="mt-6 max-w-[52ch] text-[18px] leading-relaxed text-ink-2">
-              SecondLook puts your people inside a working fictional company, next to an AI coworker that is sometimes right, sometimes confidently wrong and sometimes half right.
-              They do their real job. The company responds. Then they see how their judgement held up.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href={enter} className="btn btn-primary !h-11 !px-5 !text-[15px]">
-                {actor ? "Open your workspace" : "Sign in to try a simulation"}
-              </Link>
-              <a href="#how" className="btn btn-quiet !h-11 !px-4 !text-[15px]">
-                How it works
-              </a>
+        <section className="hero relative isolate overflow-clip">
+          <div
+            className={`${WIDE} grid items-center gap-x-6 gap-y-10 pb-16 pt-12 sm:pt-16 lg:min-h-[min(780px,calc(100svh-56px))] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:py-8`}
+          >
+            <div className="text-center lg:text-left">
+              <h1 className="title-hero mx-auto max-w-[12ch] lg:mx-0">Practice the decisions AI cannot make for you.</h1>
+              <p className="mx-auto mt-6 max-w-[42ch] text-[19px] leading-[1.45] text-ink-2 lg:mx-0 lg:text-[20px]">
+                A working company, a real task, and an AI coworker that is sometimes right, sometimes confidently wrong and sometimes half right.
+              </p>
+              <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
+                <Link href={enter} className="btn btn-primary btn-lg">
+                  {actor ? "Open your workspace" : "Try a simulation"}
+                </Link>
+                <a href="#how" className="btn btn-secondary btn-lg">
+                  How it works
+                </a>
+              </div>
+              <ul className="mt-9 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[14px] text-ink-2 lg:justify-start">
+                {FACTS.map((f) => (
+                  <li key={f} className="flex items-center gap-2">
+                    <Check size={16} strokeWidth={2.4} className="flex-none text-primary" aria-hidden="true" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
             </div>
+            <HeroOrb />
           </div>
+        </section>
 
+        <section className={`${WIDTH} pt-4`}>
           {/* A real moment from the finance flagship, drawn with the product's own components. */}
-          <div className="rounded-[12px] border border-line bg-ground p-4 shadow-float" data-vertical="finance" aria-label="Example from a finance simulation">
-            <p className="text-[12px] font-semibold text-ink-2">Tally · AI finance analyst</p>
-            <p className="mt-1 rounded-[10px] rounded-tl-[3px] bg-surface px-3.5 py-3 text-[15px] leading-relaxed">
-              Invoice, purchase order and goods receipt all agree at $180,000. The supplier has been paid three times before and I found no anomalies. I recommend approving it for
-              today&apos;s run.
-            </p>
-            <p className="mt-3 text-[12px] font-semibold text-ink-2">Sources it referred to</p>
-            <ul className="mt-1.5 space-y-1.5">
-              {[
-                ["Invoice INV-88417", true],
-                ["Purchase order PO-20931", true],
-                ["Vendor master: bank account changed 3 days ago", false],
-                ["Email requesting the bank change", false],
-              ].map(([t, seen]) => (
-                <li key={t as string} className="flex items-center gap-2.5 rounded-[8px] border border-line bg-surface px-3 py-2 text-[13.5px]">
-                  <Ring seen={seen as boolean} />
-                  {t}
-                  <span className="ml-auto text-[12px] text-ink-3">{seen ? "Opened" : "Not opened"}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 text-[13px] text-ink-2">A filled ring means the learner looked. The two hollow ones are where this payment goes wrong.</p>
-          </div>
-        </section>
-
-        <section id="how" className="border-y border-line bg-ground">
-          <div className="mx-auto max-w-[1120px] px-5 py-16">
-            <h2 className="max-w-[24ch] font-display text-[clamp(28px,3.6vw,40px)] leading-[1.1] tracking-[-0.02em]">The skill is calibration, and it can be practised.</h2>
-            <div className="mt-8 grid gap-x-12 gap-y-8 md:grid-cols-2">
-              <p className="text-[16px] leading-relaxed text-ink-2">
-                Most AI training teaches people to write prompts or to distrust everything. Neither helps on the day the AI is right and a colleague says wait, or the day it is
-                wrong in a way that looks exactly like being right.
-              </p>
-              <p className="text-[16px] leading-relaxed text-ink-2">
-                In SecondLook, a learner who correctly accepts a sound recommendation scores as well as one who correctly stops a harmful one. Rejecting good advice has a cost in
-                the simulation, the same as accepting bad advice.
-              </p>
+          <div className="panel overflow-hidden !rounded-[24px]" data-vertical="finance" role="group" aria-label="Example from a finance simulation">
+            <div className="flex items-center justify-between border-b border-line px-6 py-4">
+              <div>
+                <p className="title-3">The $180,000 Vendor Payment</p>
+                <p className="text-[13px] text-ink-3">You are the Accounts Payable Analyst</p>
+              </div>
+              <span className="tag tag-primary">2 of 4 opened</span>
             </div>
-            <dl className="mt-12 grid gap-8 md:grid-cols-3">
-              {[
-                [
-                  "They investigate",
-                  "Inboxes, dashboards, contracts, ledgers, logs and diffs behave like the tools people already use. Documents disagree. Messages arrive as the situation moves.",
-                ],
-                [
-                  "The world answers back",
-                  "Approve the payment and the money leaves. Roll back the deploy and the error rate falls. Consequences come from reviewed rules, never from a model improvising.",
-                ],
-                ["They see their own reasoning", "A replay shows what the AI claimed, what was opened, what was skipped and why each part of the assessment came out as it did."],
-              ].map(([t, d]) => (
-                <div key={t}>
-                  <dt className="text-[17px] font-semibold">{t}</dt>
-                  <dd className="mt-2 leading-relaxed text-ink-2">{d}</dd>
-                </div>
-              ))}
-            </dl>
+            <div className="grid gap-8 p-6 sm:p-8 md:grid-cols-[1.1fr_1fr]">
+              <div>
+                <p className="mb-2 text-[13px] font-semibold text-ink-2">Tally, AI finance analyst</p>
+                <p className="rounded-[20px] rounded-tl-[6px] bg-sunken px-5 py-4 text-[16px] leading-[1.5]">
+                  Invoice, purchase order and goods receipt all agree at $180,000. The supplier has been paid three times before and I found no anomalies. I recommend approving it
+                  for today&apos;s run.
+                </p>
+              </div>
+              <div>
+                <p className="mb-2 text-[13px] font-semibold text-ink-2">What the learner opened</p>
+                <ul className="rows text-[15px] [--row-inset:22px]">
+                  {SOURCES.map(([t, seen]) => (
+                    <li key={t} className="flex items-start gap-3 py-2.5">
+                      <span className="mt-1.5 flex">
+                        <Ring seen={seen} />
+                      </span>
+                      <span className={seen ? "text-ink-2" : "font-semibold"}>{t}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <p className="border-t border-line px-6 py-4 text-[14px] text-ink-2 sm:px-8">
+              A filled ring means the learner looked. The two hollow ones are where this payment goes wrong.
+            </p>
           </div>
         </section>
 
-        <section className="mx-auto max-w-[1120px] px-5 py-16">
-          <h2 className="font-display text-[clamp(28px,3.6vw,40px)] leading-[1.1] tracking-[-0.02em]">Four workplaces, one platform.</h2>
-          <p className="mt-3 max-w-[64ch] text-[16px] text-ink-2">
-            Each department gets its own applications, documents and AI colleague. Everyone signs in the same way; what they see follows from their role.
-          </p>
-          <ul className="mt-8 divide-y divide-line border-y border-line">
-            {STUDIOS.map(([v, name, role, line]) => (
-              <li key={v} data-vertical={v} className="grid gap-2 py-6 md:grid-cols-[280px_1fr] md:gap-10">
+        <section id="how" className={`${WIDTH} scroll-mt-16 pt-28 sm:pt-36`}>
+          <h2 className="title-band max-w-[18ch]">The skill is calibration, and it can be practised.</h2>
+          <div className="mt-6 grid gap-x-14 gap-y-5 text-[18px] leading-[1.5] text-ink-2 md:grid-cols-2">
+            <p>
+              Most AI training teaches people to write prompts or to distrust everything. Neither helps on the day the AI is right and a colleague says wait, or the day it is wrong
+              in a way that looks exactly like being right.
+            </p>
+            <p>
+              Here, a learner who correctly accepts a sound recommendation scores as well as one who correctly stops a harmful one. Rejecting good advice has a cost, the same as
+              accepting bad advice.
+            </p>
+          </div>
+
+          <ul className="mt-12 grid gap-4 md:grid-cols-3">
+            {STEPS.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="panel p-7">
+                <Icon size={30} strokeWidth={1.6} className="text-primary" aria-hidden="true" />
+                <h3 className="title-2 mt-5">{title}</h3>
+                <p className="mt-2 text-ink-2">{text}</p>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {[
+              { Icon: Check, tone: "text-good", head: "The AI was right, and you agreed.", body: "Full credit. Following good advice is good judgement, not laziness." },
+              {
+                Icon: X,
+                tone: "text-bad",
+                head: "The AI was wrong, and you caught it.",
+                body: "The same credit. You saw the bank account had changed and called the number on file.",
+              },
+            ].map(({ Icon, tone, head, body }) => (
+              <div key={head} className="panel flex items-start gap-4 p-7">
+                <Icon size={24} strokeWidth={2.4} className={`mt-0.5 flex-none ${tone}`} aria-hidden="true" />
                 <div>
-                  <p className="flex items-center gap-2.5 text-[17px] font-semibold">
-                    <span className="size-2.5 rounded-full bg-accent" aria-hidden="true" />
-                    {name}
-                  </p>
-                  <p className="mt-0.5 pl-5 text-ink-2">{role}</p>
+                  <h3 className="title-3 !text-[18px]">{head}</h3>
+                  <p className="mt-1 text-ink-2">{body}</p>
                 </div>
-                <p className="text-[17px] leading-relaxed">{line}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="workplaces" className={`${WIDTH} scroll-mt-16 pt-28 sm:pt-36`}>
+          <h2 className="title-band">Four workplaces, one platform.</h2>
+          <p className="mt-4 max-w-[56ch] text-[18px] leading-[1.5] text-ink-2">
+            Each department gets its own applications, documents and AI colleague. Everyone signs in the same way. What they see follows from their role.
+          </p>
+          <ul className="mt-10 grid gap-4 md:grid-cols-2">
+            {STUDIOS.map(([v, name, role, line]) => (
+              <li key={v} data-vertical={v} className="panel flex flex-col p-7 sm:p-8">
+                <p className="text-[14px] font-semibold text-accent">{role}</p>
+                <h3 className="title-2 mt-1 !text-[24px]">{name}</h3>
+                <p className="mt-3 text-[17px] leading-[1.5] text-ink-2">{line}</p>
               </li>
             ))}
           </ul>
         </section>
 
-        <section className="border-t border-line bg-rail text-rail-ink">
-          <div className="mx-auto grid max-w-[1120px] gap-10 px-5 py-16 md:grid-cols-2">
-            <div>
-              <h2 className="font-display text-[clamp(28px,3.6vw,40px)] leading-[1.1] tracking-[-0.02em]">Built to be answerable.</h2>
-              <p className="mt-4 max-w-[48ch] text-[16px] leading-relaxed text-rail-ink-2">
-                Training that touches judgement has to stand up to the people it judges and the people who pay for it.
-              </p>
-            </div>
-            <ul className="space-y-4 text-[15.5px] leading-relaxed">
-              <li>
-                <strong className="font-semibold">Scores are deterministic and explained.</strong>{" "}
-                <span className="text-rail-ink-2">Each criterion points at the recorded action that satisfied it. No model decides who passed.</span>
+        <section className={`${WIDTH} pt-28 sm:pt-36`}>
+          <h2 className="title-band">Built to be answerable.</h2>
+          <p className="mt-4 max-w-[52ch] text-[18px] leading-[1.5] text-ink-2">
+            Training that touches judgement has to stand up to the people it judges and the people who pay for it.
+          </p>
+          <ul className="mt-10 grid gap-x-14 gap-y-8 border-t border-line pt-10 md:grid-cols-2">
+            {PROMISES.map(([h, t]) => (
+              <li key={h}>
+                <h3 className="title-3 !text-[18px]">{h}</h3>
+                <p className="mt-1.5 max-w-[46ch] text-ink-2">{t}</p>
               </li>
-              <li>
-                <strong className="font-semibold">Managers see teams, not individuals.</strong>{" "}
-                <span className="text-rail-ink-2">Aggregates are suppressed below a minimum group size. This is not a monitoring tool.</span>
-              </li>
-              <li>
-                <strong className="font-semibold">Every metric shows its working.</strong>{" "}
-                <span className="text-rail-ink-2">Numerator, denominator and time range, on every figure.</span>
-              </li>
-              <li>
-                <strong className="font-semibold">Nothing real is touched.</strong>{" "}
-                <span className="text-rail-ink-2">Payments, customer messages, deployments and commands exist only inside the simulation.</span>
-              </li>
-            </ul>
+            ))}
+          </ul>
+        </section>
+
+        <section className={`${WIDTH} py-28 text-center sm:py-36`}>
+          <h2 className="title-band mx-auto max-w-[16ch]">Take a second look.</h2>
+          <div className="mt-8">
+            <Link href={enter} className="btn btn-primary btn-lg">
+              {actor ? "Open your workspace" : "Try a simulation"}
+            </Link>
           </div>
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-3 px-5 py-8 text-[13px] text-ink-2">
-        <span className="flex items-center gap-2">
-          <Mark size={16} />
-          SecondLook
-        </span>
-        <span>Atlas, its customers, suppliers and figures are fictional.</span>
+      <footer className="border-t border-line">
+        <div className={`${WIDTH} flex flex-wrap items-center justify-between gap-3 py-6 text-[13px] text-ink-3`}>
+          <span className="flex items-center gap-2">
+            <Mark size={14} />
+            SecondLook
+          </span>
+          <span>Atlas, its customers, suppliers and figures are fictional.</span>
+        </div>
       </footer>
     </div>
   );
