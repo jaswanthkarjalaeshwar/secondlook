@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // The development badge sits over the bottom-left corner, where the small-screen workbench has a tab.
   devIndicators: false,
+  // Keeps `next dev` from writing its own instruction file into the repository.
+  agentRules: false,
   // PGlite ships WASM and pg ships native-optional bindings; both must load from node_modules.
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   turbopack: {
