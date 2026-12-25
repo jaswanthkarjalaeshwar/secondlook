@@ -231,9 +231,9 @@ export function ArtifactView({ artifact: a }: { artifact: Artifact }) {
     case "record":
       return (
         <div className="max-w-[760px]">
-          <dl className="overflow-hidden rounded-[14px] border border-line">
+          <dl className="@container overflow-hidden rounded-[14px] border border-line">
             {a.body.fields.map((f) => (
-              <div key={f.label} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:grid-cols-[200px_1fr] gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+              <div key={f.label} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @md:grid-cols-[200px_1fr] gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
                 <dt className="text-ink-2">{f.label}</dt>
                 <dd className="flex flex-wrap items-center gap-2">
                   <span>{f.value}</span>
