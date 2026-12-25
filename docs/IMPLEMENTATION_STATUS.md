@@ -3,17 +3,17 @@
 The single place to find what is built, what was verified, what is not done, and what to do
 next. Update it whenever a milestone moves.
 
-Last verified: all checks below were run on the commit that introduced this file.
+Last verified: 2026-12-24.
 
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Clean |
 | `pnpm lint` | Clean |
 | `pnpm format:check` | Clean |
-| `pnpm test` | 122 tests passing (unit and integration) |
+| `pnpm test` | 127 tests passing (unit and integration) |
 | `pnpm db:init` | Works on a fresh database and upgrades an existing one |
 | `pnpm test:e2e` | 15 specs passing: 12 learner and admin journeys, accessibility, the shell, the small-screen workbench, challenge and exploration, and forged-completion attempts |
-| `pnpm eval:prompts` | 14 of 14 passing in scripted mode. **Not yet run against a live model.** |
+| `pnpm eval:prompts` | Coworker 14 of 14, coaching 5 of 5 and scenarios 13 of 13, all in scripted mode. **Not yet run against a live model.** |
 | `pnpm build` | Succeeds |
 
 ## Milestone 0: foundations and documentation
