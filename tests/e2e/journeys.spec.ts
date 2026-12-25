@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { accessible } from "./axe";
 
 const RATIONALE = "I checked the source documents myself and the decision follows from what they show, not from the summary.";
 
@@ -311,14 +311,7 @@ test("12. the seeded demo works without an external API key, pause and resume in
 });
 
 test("accessibility: key pages have no serious or critical violations", async ({ page }) => {
-  const check = async (label: string) => {
-    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
-    const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-    expect(
-      bad.map((v) => `${label}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target}`),
-      label,
-    ).toEqual([]);
-  };
+  const check = (label: string) => accessible(page, label);
   await page.goto("/");
   await check("landing");
   await page.goto("/login");
