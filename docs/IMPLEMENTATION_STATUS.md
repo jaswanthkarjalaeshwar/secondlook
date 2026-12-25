@@ -182,10 +182,9 @@ Last verified: 2026-12-25.
 - **Tested:** unit "LLM gateway" and "DeepSeek adapter" with controlled mocks; e2e 9;
   Promptfoo in scripted mode.
 - **Known limitations, stated plainly:**
-  - **The live DeepSeek path has not been exercised against the real API.** No key was available
-    during development. The adapter is tested against mocked HTTP responses built from the
-    published API format. Before relying on it: set a key, run a simulation, and run
-    `pnpm eval:prompts`.
+  - **The live DeepSeek path has had one manual run, on 2026-12-25.** The app ran on a computer with a
+    real key and worked. The quality of live replies has not been measured, and the prompt
+    evaluations have only run in scripted mode.
   - **Phoenix export has not been verified against a running Phoenix instance.** The exporter is
     wired and initializes; nobody has looked at the spans in Phoenix yet.
   - **mem0 and Graphiti are not installed.** This is a decision, not an omission: nothing needs
@@ -216,7 +215,7 @@ Last verified: 2026-12-25.
 
 In order:
 
-1. **Exercise the live model path.** Add a DeepSeek key, play each flagship once, read the
+1. **Check the live model properly.** With a DeepSeek key, play each flagship once, read the
    traces in `/ops`, and run `pnpm eval:prompts` against the live model. Fix what it finds in
    `ai/coworker-prompt.ts` and bump `COWORKER_PROMPT_VERSION`.
 2. **Have one expert per field read the short cases.** Corrections go in as new versions through the

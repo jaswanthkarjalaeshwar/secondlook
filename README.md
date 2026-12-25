@@ -122,7 +122,7 @@ Use a real PostgreSQL for this. [RUNBOOK.md](RUNBOOK.md) has the full list.
 
 ## What is not finished
 
-* **The AI coworker never ran with a real model.** All tests use the script. The connection to DeepSeek is written and tested only against fake answers.
+* **The AI coworker is hardly tested with a real model.** It ran once with a real DeepSeek key and it worked. But nobody has checked its answers in every task. All automatic tests use the script.
 * **No expert has read the 60 short tasks.** They pass every automatic check. But somebody who knows finance should read the finance tasks and so on.
 * Nobody outside has tried it yet. So I do not know if people really get better with it.
 * Your written reasons are stored and shown but they do not count for the score. This is on purpose.
