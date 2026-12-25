@@ -21,11 +21,13 @@ src/server/
   ai/                     Everything that talks to a language model.
     gateway.ts              Timeouts, retries, token and cost accounting, tracing.
     providers/              One file per vendor. Nothing else imports a vendor.
-    coworker.ts             The simulated colleague: prompt building and scripted fallback.
-    agents.ts               Coaching, authoring and QA agents, each with a deterministic fallback.
-  auth/                   Sessions, permissions, rate limiting. Owns "who is this and may they".
-  content/                Atlas world data, the 12 seed scenarios, the scenario lifecycle service.
-  admin/                  Assignments, people, privacy operations.
+    coworker-prompt.ts      What the simulated colleague may know, and its scripted replies.
+    coworker.ts, agents.ts  Entry points for the coworker, coaching, authoring and QA agents.
+    workflows/              The four agents as typed steps, each with a deterministic fallback.
+  auth/                   Sessions, accounts and links, permissions, rate limiting. Owns "who is this and may they".
+  content/                Atlas world data, the 72 shipped scenarios, the scenario lifecycle service.
+  prompts/                Saved prompts and the starters.
+  admin/                  Assignments, people, retention and erasure.
   analytics/              Reporting queries. Owns every dashboard number.
   memory/                 Learner coaching memory and the organizational knowledge interface.
   obs/                    Tracing and structured logs.
@@ -74,7 +76,8 @@ The lifecycle, the action contracts and the assessment rules are specified in
    it with Zod and calls `service.dispatch`, which loads the run scoped by organization and owner,
    calls `engine.decide(def, state, command)`, and in one transaction appends the events and
    updates the state snapshot. `(run_id, seq)` is the primary key, so concurrent writers cannot
-   interleave; `command_id` makes retries idempotent.
+   interleave: the one that loses reads the new state and is decided again. `command_id` makes
+   retries idempotent.
 3. **Ask the AI.** `POST /api/runs/:id/chat` first records a `coworker.asked` event (which topics
    the message touched), then streams a reply. In scripted mode the reply is authored text. In
    live mode `ai/coworker.buildCoworkerPrompt` builds a prompt from the scenario's public surface
@@ -148,5 +151,5 @@ Three kinds, deliberately separate. See [ADR 0004](docs/adr/0004-memory-scoping.
 ## Decisions worth knowing
 
 - PGlite locally, PostgreSQL in production, one schema: [ADR 0002](docs/adr/0002-postgres-with-pglite.md).
-- No agent framework, no Mastra, mem0 or Graphiti installed yet: [ADR 0003](docs/adr/0003-bounded-agents-no-framework.md), [ADR 0004](docs/adr/0004-memory-scoping.md).
+- Four small Mastra workflows behind one gateway, no autonomous agents: [ADR 0003](docs/adr/0003-bounded-agents-no-framework.md). No mem0 or Graphiti: [ADR 0004](docs/adr/0004-memory-scoping.md).
 - Event-sourced runs with decide/evolve: [ADR 0005](docs/adr/0005-event-sourced-runs.md).

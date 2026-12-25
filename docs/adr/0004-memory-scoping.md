@@ -42,7 +42,7 @@ requirements on the adapter.
 
 ### Why not Graphiti now
 
-Graphiti maintains a temporal knowledge graph. The twelve launch scenarios are self-contained:
+Graphiti maintains a temporal knowledge graph. The shipped scenarios are self-contained:
 each carries its own dated documents, and consistency across departments comes from a shared
 constants file. No feature yet asks a question that needs temporal graph traversal. Adopt it
 behind `KnowledgeGraph` when cross-functional scenarios need answers such as "which policy applied

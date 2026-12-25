@@ -16,6 +16,8 @@ per concept.
 | Role | `roles` + `role_grants` | A grant gives a user a role, optionally scoped to one department |
 | Permission | `permissions` + `role_permissions` | The catalogue, and which roles hold which keys |
 | Additional workspace access | `user_verticals` | Beyond the user's primary vertical |
+| Invitation, password link | `account_links` | One-time; the id is the SHA-256 of the token, never the token |
+| Saved prompt | `saved_prompts` | Belongs to one person; at most 200 each |
 | Scenario | `scenarios` | Identity, ownership, pointer to the live version |
 | ScenarioVersion | `scenario_versions` | Immutable once published |
 | ScenarioArtifact, ScenarioFact, ScenarioBranch, ScenarioRubric | inside `scenario_versions.definition` | See "The scenario definition is one document" |
@@ -97,6 +99,8 @@ Beyond primary keys, foreign keys and `NOT NULL`:
 | `run_events` | `(run_id, seq)` is the primary key; `(run_id, command_id)` is unique |
 | `assessments` | one per run; `score` is 0 to 100; `confidence` is 1 to 5; `reliance` and `ai_recommendation_safety` are known values |
 | `content_reviews` | `decision` is a known value |
+| `account_links` | `purpose` is invite or reset |
+| `saved_prompts` | `uses` is not negative |
 
 These are tested in `tests/integration/platform.test.ts` ("data model constraints and seed").
 

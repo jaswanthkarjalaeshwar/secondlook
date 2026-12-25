@@ -72,8 +72,9 @@ content is logged.
 ## Retention
 
 `organizations.settings.traceRetentionDays` (People and roles, Privacy and retention) states how
-long spans are kept. The purge itself is a scheduled job that does not exist yet; until it does,
-run the statement in RUNBOOK.md. This gap is listed in the status document.
+long spans are kept. The server removes older ones every six hours and logs `retention_purge` with
+the counts, or `retention_purge_failed`. `RETENTION_JOB=0` turns that off for installations that run
+`pnpm retention:purge` from their own scheduler.
 
 ## Failure behaviour
 

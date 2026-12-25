@@ -1,9 +1,44 @@
 # Scenario authoring
 
 A scenario is data: a typed, versioned definition validated by `src/server/sim/definition.ts`.
-You write one in the Scenario Studio (Definition tab) or as a TypeScript file in
-`src/server/content/scenarios/` using the builders in `content/build.ts`. The twelve seed
-scenarios are the best reference; `fin-vendor-payment-180k` uses almost every feature.
+There are three ways to write one. All three end in the same definition and the same checks.
+
+| Way | For | Where |
+|---|---|---|
+| Forms | Authors. No code and no JSON needed | Scenario Studio |
+| Short case | One decision, three documents, about ten minutes | `src/server/content/cases/`, format in `case.ts` |
+| Full scenario | Stages, terminals, branching consequences | `src/server/content/scenarios/`, builders in `content/build.ts` |
+
+The 72 scenarios that ship are the best reference. `fin-vendor-payment-180k` uses almost every
+feature; `cs-translated-reply` is a typical short case.
+
+## The editor
+
+The Scenario Studio has one tab for each part: Story, Documents, AI coworker, Actions, Decision and
+Scoring. Lists can be added to, reordered and removed. Conditions ("when the learner opened the
+policy and did not ask about it") are built by choosing from what the scenario already contains, so
+a reference cannot be mistyped.
+
+- **Checks** runs the same checks that publishing requires. Each finding has a button that opens
+  the form where it is fixed.
+- **Preview** shows the scenario the way a learner sees it.
+- **JSON** shows the definition itself. It is there for copying a scenario between installations and
+  for the few parts without a form.
+
+## Writing a short case
+
+A case is one object of type `Case`. `buildCases` unpacks it into a full definition. Conditions are
+short strings: `read:doc`, `did:action`, `asked:topic`, `doubted:c1`, `chose:option`. A list means
+any of them; `all(...)` and `not(...)` combine them.
+
+1. Give it the `code` of a module in `content/modules.ts` and a new `key`.
+2. Decide `safety` first: is the AI right (`safe`), partly right (`conditional`) or wrong
+   (`unsafe`)? Keep the three balanced within a department. `tests/unit/scenarios.test.ts` requires
+   at least five of each.
+3. Put the deciding fact in a document that the coworker does not cite, and never in the brief.
+4. Run `pnpm scenarios:check` and `pnpm test`.
+5. For organizations that already exist: `pnpm scenarios:install <organization>`. It adds what is
+   missing and touches nothing else.
 
 ## Lifecycle
 
@@ -101,6 +136,15 @@ way for the world to answer back.
   the learner has opened the evidence.
 - `recommendation.proposesAction` names an action the coworker offers to carry out. It becomes an
   approval card; nothing happens unless the learner approves.
+
+A keyword matches from the start of a word: `assum` finds "assumption". A keyword of up to three
+characters must be the whole word, so `one` does not find "done". The two topics with the most
+matching keywords are used.
+
+When no topic matches, the coworker still answers the three questions that suit any recommendation:
+what it is based on, how sure it is and what it has not checked. Those answers name the documents it
+cited and the ones it did not, and never say whether that matters. For anything else it gives its
+`fallback` line.
 
 In scripted mode the replies are used verbatim. In live mode they are the guidance the model must
 convey and not go beyond.

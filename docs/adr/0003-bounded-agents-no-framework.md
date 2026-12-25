@@ -1,6 +1,7 @@
 # ADR 0003: Bounded single-call agents behind a gateway; no agent framework yet
 
-Status: accepted
+Status: accepted. The agent boundaries still hold. The part about not installing Mastra was
+superseded when the four agents were moved onto one runtime; see "Update" at the end.
 
 ## Context
 
@@ -43,3 +44,12 @@ chosen by the model, suspend and resume across a human approval, or retries of i
 The first likely candidate is authoring: research the company context, draft documents, run QA,
 revise, then pause for a human. At that point implement it as a Mastra workflow whose steps call
 `gateway.ts`, keep `LlmProvider` as the only vendor seam, and keep the publish gate deterministic.
+
+## Update: one runtime
+
+`@mastra/core` is installed. Each of the four agents is now a small workflow in
+`src/server/ai/workflows` (`coworker.ts`, `coaching.ts`, `authoring.ts`, `qa.ts`) with typed steps,
+run through `runtime.ts`, which records one span per workflow. What this decision protects did not
+change: a step reaches a model only through `gateway.ts`, every step has a result without a model, no
+agent has tools, and scoring, state and publishing stay deterministic code. The coworker's turn is
+still a single model call, with a check of the reply before it is stored.

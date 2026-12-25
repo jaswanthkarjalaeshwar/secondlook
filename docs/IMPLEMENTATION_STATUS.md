@@ -3,18 +3,20 @@
 The single place to find what is built, what was verified, what is not done, and what to do
 next. Update it whenever a milestone moves.
 
-Last verified: 2026-12-24.
+Last verified: 2026-12-25.
 
 | Check | Result |
 |---|---|
 | `pnpm typecheck` | Clean |
 | `pnpm lint` | Clean |
 | `pnpm format:check` | Clean |
-| `pnpm test` | 127 tests passing (unit and integration) |
+| `pnpm test` | 465 tests passing (unit and integration) |
 | `pnpm db:init` | Works on a fresh database and upgrades an existing one |
-| `pnpm test:e2e` | 15 specs passing: 12 learner and admin journeys, accessibility, the shell, the small-screen workbench, challenge and exploration, and forged-completion attempts |
+| `pnpm test:e2e` | 20 specs passing: 12 learner and admin journeys, a short case, accounts and invitations, saved prompts, appearance, the scenario editor, accessibility, the shell, the small-screen workbench, challenge and exploration, and forged-completion attempts |
+| `pnpm scenarios:check` | All 72 scenarios pass, with a path to every ending |
+| `pnpm audit:scores` | Every stored score recomputes to the same result |
 | `pnpm eval:prompts` | Coworker 14 of 14, coaching 5 of 5 and scenarios 13 of 13, all in scripted mode. **Not yet run against a live model.** |
-| `pnpm build` | Succeeds |
+| `pnpm build` | Succeeds. The built server was used in a browser from invitation to a finished session page with no console or Content-Security-Policy errors |
 
 ## Milestone 0: foundations and documentation
 
@@ -39,9 +41,13 @@ Last verified: 2026-12-24.
 - **Decisions:** which entities are tables and which are not, and why: docs/DATA_MODEL.md.
 - **Known limitations:**
   - No SSO implementation. The session model and authorization are ready for it (SECURITY.md).
-  - No MFA, no password reset flow, no self-service invitation. Passwords are set with a script.
+  - No MFA.
+  - No mail service. Invitation and password links are shown to an administrator, who passes them on.
   - Tenant isolation is enforced in the service layer only; no PostgreSQL row-level security.
-  - No Content-Security-Policy header.
+- **Third pass (accounts for real people):** `pnpm org:create` for a new organization; invitations and
+  password resets as one-time hashed links; a settings page with password change, signed-in devices
+  and appearance; editing a person's department, team and title; Content-Security-Policy with a
+  nonce per request. Tested by `tests/integration/accounts.test.ts` and `tests/e2e/accounts.spec.ts`.
 
 ## Milestone 2: simulation runtime
 
@@ -49,7 +55,7 @@ Last verified: 2026-12-24.
   messages that arrive on conditions; actions with typed inputs and effects; whitelisted
   simulated terminal; metrics; branching endings; append-only event log; idempotent commands;
   pause, resume, restart; replay.
-- **Tested:** unit "state machine" and "simulated terminal", determinism for all 12 scenarios;
+- **Tested:** unit "state machine" and "simulated terminal", determinism for every scenario;
   integration "running a simulation"; e2e 11 and 12.
 - **Second pass (simulation and assessment):** one protocol for every department
   (docs/SIMULATION_PROTOCOL.md): a derived ten-phase lifecycle, fourteen typed action contracts,
@@ -63,8 +69,8 @@ Last verified: 2026-12-24.
 - **Tested:** integration "simulation protocol" (lifecycle, forged approvals, every stored score
   regraded, exploration leaves the original unchanged, replay after republishing); e2e 3, 14, 15.
 - **Known limitations of this pass:**
-  - Only the four flagships are staged. The other eight are single-stage by design (shorter
-    cases), not by omission of the engine.
+  - Only the four flagships are staged. The others are single-stage by design (shorter cases), not by
+    omission of the engine.
   - Assigned and Available are derived for display; there is no stored "made available" event.
   - The written rationale is still not scored. "Decision justified" means an acceptable decision
     reached after opening relevant evidence, which is a deterministic proxy.
@@ -72,6 +78,8 @@ Last verified: 2026-12-24.
     enough to reach every ending; a much larger scenario could get a warning instead of proof.
   - An exploration starts from a step before the decision. It cannot branch from the middle of a
     chat reply, and chat history is not copied into it.
+- **Third pass:** commands that arrive at the same moment are all recorded. Before, the second one could
+  fail with a server error when a learner opened two documents quickly.
 - **Decisions:** event-sourced runs (ADR 0005).
 - **Known limitations:** terminal scrollback is browser state and is lost on reload (the commands
   themselves are recorded and appear in the timeline). No time pressure or real-time clock.
@@ -119,15 +127,23 @@ Last verified: 2026-12-24.
     need its recorded event reconciled.
   - A chat reply interrupted by a reload is kept as far as it got; the stream is not resumed.
 
-## Milestone 4: four departments, twelve scenarios
+## Milestone 4: four departments, 72 scenarios
 
-- **Implemented:** 12 playable scenarios, three per department: one flagship, one where the AI is
-  right (`safe`), one where it is partly right (`conditional`). 72-module catalogue; modules
-  without a published scenario are shown as "Not yet authored".
-- **Tested:** every scenario passes publish validation; reliance and score regression tests.
-- **Known limitations:** 60 of 72 modules have no scenario. Cross-functional scenarios (one
-  incident seen from several departments in a single run) are not built; shared Atlas data makes
-  them possible.
+- **Implemented:** a playable scenario for each of the 72 modules, 18 per department. Twelve are full
+  scenarios (one flagship per department). Sixty are short cases with one decision and three or four
+  documents, written in the compact format of `content/cases/case.ts`. In the short cases of each
+  department the AI is right in five, partly right in five and wrong in five.
+  `pnpm scenarios:install` brings new shipped scenarios to an organization that already exists.
+- **Tested:** every scenario passes publish validation; reliance and score regression tests; in no
+  scenario can a learner pass without opening evidence, and in the short cases only a defensible
+  answer passes after opening it; every claim gets a specific reply when it is challenged. All 252
+  documents were opened in a browser without an error.
+- **Known limitations:**
+  - **No subject expert has read the 60 short cases.** They are internally consistent and pass every
+    automatic check. Whether a controller, a support lead or a staff engineer would agree with each
+    verdict is not established. Have one person per field read them before assessing people with them.
+  - Cross-functional scenarios (one incident seen from several departments in a single run) are not
+    built; shared Atlas data makes them possible.
 
 ## Milestone 5: assessment, progress, dashboards, assignments, authoring
 
@@ -141,9 +157,9 @@ Last verified: 2026-12-24.
 - **Tested:** unit "assessment"; integration "assignments and reporting", "scenario lifecycle",
   "learner memory"; e2e 5, 7.
 - **Known limitations:**
-  - **Scenario Studio:** the Story tab edits narrative fields as a form. Documents, facts, claims,
-    actions, branches, endings and the rubric are edited as JSON in the Definition tab, with
-    validation by path. There is no visual branch builder or artifact editor yet.
+  - **Scenario Studio:** every part has a form, including documents, conditions, endings and scoring,
+    and a finding from the checks opens the form where it is fixed. Rare parts without a form are
+    reachable in the JSON tab. There is no picture of the branches as a graph.
   - **Model-assisted grading does not exist.** The written rationale is stored and shown to the
     learner but is not scored. All scoring is rule-based.
   - Dashboards aggregate in application code. Fine for thousands of sessions; move to SQL views
@@ -152,7 +168,8 @@ Last verified: 2026-12-24.
   - Improvement is measured as first against latest attempt on the same scenario. Scheduled
     unseen reassessment and long-term retention measurement are not built.
   - Assignments resolve to people when created; someone who joins a team later is not added.
-  - No in-product hard-delete of a learner's sessions (SQL procedure in RUNBOOK.md).
+- **Third pass:** saved prompts (a personal list, starters, use from the chat box, never scored);
+  erasing a person's data or their account under People and roles; the form editor described above.
 
 ## Milestone 6: runtime AI, agents, observability, evaluation, memory
 
@@ -171,37 +188,41 @@ Last verified: 2026-12-24.
     `pnpm eval:prompts`.
   - **Phoenix export has not been verified against a running Phoenix instance.** The exporter is
     wired and initializes; nobody has looked at the spans in Phoenix yet.
-  - **Mastra, mem0 and Graphiti are not installed.** This is a decision, not an omission: no
-    current workflow needs orchestration, extracted memory or a temporal graph. The reasons and
-    the conditions for adopting each are in ADR 0003 and ADR 0004, and the seams
-    (`LearnerMemoryStore`, `KnowledgeGraph`, single-call agents behind the gateway) are in place.
-  - No scheduled job purges traces or expired memory; retention is a setting plus SQL in the
-    runbook.
-  - In scripted mode the coworker matches questions by keyword, so an off-topic or unusually
-    phrased question gets its fallback line or a loosely related authored reply.
+  - **mem0 and Graphiti are not installed.** This is a decision, not an omission: nothing needs
+    extracted memory or a temporal graph yet. The reasons and the conditions for adopting each are in
+    ADR 0004, and the seams (`LearnerMemoryStore`, `KnowledgeGraph`) are in place. The four agents run
+    as small Mastra workflows (ADR 0003).
+  - In scripted mode the coworker matches questions by keyword. It answers what its recommendation is
+    based on, how sure it is and what it has not checked in every scenario; another unusually phrased
+    question can still get its fallback line.
+  - The purge of expired traces, conversations and notes runs inside the server process every six
+    hours. With several instances each one runs it; it is safe to repeat, or use
+    `RETENTION_JOB=0` and `pnpm retention:purge`.
   - The golden dataset for model-assisted judgements holds three seed examples, not expert labels.
 
 ## Milestone 7: hardening and review
 
-- **Done:** security headers; input validation on every mutation; audit events; axe checks with
-  no serious or critical violations on landing, sign-in, dashboards, people, studio, learner home
-  and workbench; reduced-motion
-  support; keyboard shortcuts; production build verified.
+- **Done:** security headers and Content-Security-Policy; input validation on every mutation; audit
+  events; axe checks with no serious or critical violations on landing, sign-in, dashboards, people,
+  studio, saved prompts, learner home and workbench; reduced motion, reduced transparency and more
+  contrast; keyboard shortcuts; keyboard focus returns after every dialog; production build verified.
+- **Third pass (design):** every page redrawn with one set of parts, in light, dark or automatic
+  appearance; a landing hero with a meaning (DESIGN.md, "The orb"). Every page was looked at in both
+  appearances, on a desktop and on a phone.
 - **Not done:** usability testing with real users; a full manual screen-reader pass; load testing;
-  deployment (no hosting target has been chosen); dark theme (a deliberate omission, see
-  DESIGN.md).
+  deployment (no hosting target has been chosen).
 
-## Next recommended engineering action
+## Next recommended action
 
 In order:
 
 1. **Exercise the live model path.** Add a DeepSeek key, play each flagship once, read the
    traces in `/ops`, and run `pnpm eval:prompts` against the live model. Fix what it finds in
-   `ai/coworker.ts` and bump `COWORKER_PROMPT_VERSION`.
-2. **Add row-level security** as a second tenancy layer, with a test that a query without the
-   organization setting returns nothing.
-3. **Build the visual scenario editor** for artifacts and the rubric, so authors do not need the
-   JSON tab. The schema and validation are already the hard part.
-4. **Add the trace and memory purge job** and an in-product learner erasure action.
-5. **Author the next scenarios**, prioritising a cross-functional one that reuses INC-2291
-   (reporting exports) across Product, Customer Success and Engineering.
+   `ai/coworker-prompt.ts` and bump `COWORKER_PROMPT_VERSION`.
+2. **Have one expert per field read the short cases.** Corrections go in as new versions through the
+   Scenario Studio.
+3. **Let five people play it** and watch where they get stuck.
+4. **Add single sign-on**, then row-level security as a second tenancy layer, with a test that a
+   query without the organization setting returns nothing.
+5. **Write a cross-functional scenario** that reuses INC-2291 (reporting exports) across Product,
+   Customer Success and Engineering.

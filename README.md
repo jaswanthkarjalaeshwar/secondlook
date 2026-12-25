@@ -2,7 +2,7 @@
 
 Practice when to trust AI and when to check it. You do a real task next to an AI coworker that is sometimes right and sometimes wrong.
 
-**This project is not finished.** You can play it and it works. What is missing is listed below.
+You can play all 72 tasks today. What still needs a real company, a real key or a real expert is listed below.
 
 ![A task in the finance department](docs/images/workbench.png)
 
@@ -45,7 +45,7 @@ I wanted to see where people really are with AI. Not if they can use it. But if 
 
 A quiz cannot show that. In a quiz everybody knows that there is a trick. So I built a workplace where nobody tells you if there is a trick at all. In some tasks the AI is simply right.
 
-It covers four departments because a mistake looks different in each of them:
+It covers four departments with 18 tasks each because a mistake looks different in each of them:
 
 | Department | One of the tasks |
 |---|---|
@@ -53,6 +53,15 @@ It covers four departments because a mistake looks different in each of them:
 | Customer Success | A customer worth $750000 who wants to leave |
 | Finance | The invoice from the example above |
 | Engineering | The checkout is down and the AI has a quick fix |
+
+## What you can do
+
+* **Play 72 tasks.** 12 long ones with several steps. 60 short ones that take about ten minutes. The AI is right in some of them and half right in others and wrong in the rest.
+* **Save your prompts.** Keep a good question and use it again in any task. Only you can see your prompts.
+* **See your progress.** Every point in your result links to the thing you did.
+* **Write your own tasks.** With forms and not with code. A second person has to approve a task before others can play it.
+* **Run it for a team.** Invite people and give out tasks and look at the results of the group.
+* **Pick light or dark** or let your computer decide. It works on a phone and with a keyboard.
 
 ## When to use it
 
@@ -64,7 +73,7 @@ It covers four departments because a mistake looks different in each of them:
 
 * **To learn how to write prompts.** That is not what this is about.
 * **To rank or judge single people.** Managers see groups and not persons. Small groups are hidden.
-* **In a company today.** It is not finished and never ran on a public server.
+* **For a big company without more work.** It never ran on a public server. There is no company login yet.
 
 ## Get started
 
@@ -97,14 +106,27 @@ On the sign in page you find a list of people. Pick one and you are in:
 * With a key your messages to the AI coworker go to DeepSeek.
 * The list of people on the sign in page exists only while you develop. A real build does not have it.
 
+## Run it for real people
+
+```
+pnpm build
+pnpm org:create "Example Ltd" "Alex Doe" alex@example.com
+pnpm start
+```
+
+The second line creates your company with all tasks in it. It prints a link that works once. Open it and choose a password. Then invite the others under People and roles.
+
+SecondLook sends no emails. It shows you the link and you pass it on. The same goes for a forgotten password.
+
+Use a real PostgreSQL for this. [RUNBOOK.md](RUNBOOK.md) has the full list.
+
 ## What is not finished
 
 * **The AI coworker never ran with a real model.** All tests use the script. The connection to DeepSeek is written and tested only against fake answers.
-* **The catalogue lists 72 topics. Only 12 of them can be played.**
+* **No expert has read the 60 short tasks.** They pass every automatic check. But somebody who knows finance should read the finance tasks and so on.
 * Nobody outside has tried it yet. So I do not know if people really get better with it.
-* Your written reasons are stored and shown but they do not count for the score.
-* The editor for new tasks needs JSON for the harder parts.
-* There is no password reset and no company login.
+* Your written reasons are stored and shown but they do not count for the score. This is on purpose.
+* There is no company login and no second factor for the password.
 
 The full list is in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
@@ -121,6 +143,8 @@ One rule holds everything together. The AI never decides what is true. Facts and
 | `pnpm test:e2e` | Plays through the app in a real browser |
 | `pnpm scenarios:check` | Shows a path to every ending of every task |
 | `pnpm audit:scores` | Calculates every stored score again and shows differences |
+| `pnpm scenarios:install` | Adds new tasks to a company that exists already |
+| `pnpm retention:purge` | Deletes data that is older than your settings allow |
 | `pnpm db:reset` | Deletes your local data |
 
 <details>

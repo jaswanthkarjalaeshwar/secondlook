@@ -7,7 +7,14 @@
 | Start locally | `pnpm dev` |
 | Reset local data | Stop the server, `pnpm db:reset`, start again |
 | Production build | `pnpm build && pnpm start` with `DATABASE_URL` set |
-| Give a user a password | `SECONDLOOK_PASSWORD='...' pnpm user:set-password user@example.com` |
+| Create an organization | `pnpm org:create "Example Ltd" "Alex Doe" alex@example.com` prints a one-time link for its administrator |
+| Add people | People and roles, "Invite someone". Copy the link and send it to them |
+| Someone forgot their password | People and roles, open the person, create a password link |
+| The only administrator is locked out | `SECONDLOOK_PASSWORD='...' pnpm user:set-password user@example.com` |
+| Add new shipped scenarios to an organization | `pnpm scenarios:install example-ltd` |
+| Remove expired data now | `pnpm retention:purge` |
+
+The scripts open the database themselves. With the embedded database, stop the server first.
 
 ## Production checklist
 
@@ -18,8 +25,13 @@
   says so.
 - HTTPS termination in front of the app. Forward `X-Forwarded-For` so sign-in rate limits key on
   the client address.
-- Create the first organization, administrator and role grant by SQL or a provisioning script;
-  there is no public sign-up by design. Then set the administrator's password with the script.
+- `APP_URL` is the public address. Invitation and password links start with it.
+- Create the first organization with `pnpm org:create`. There is no public sign-up by design. The
+  shipped scenarios are published with a note that nobody in the organization has reviewed them; have
+  someone who knows each field read them.
+- Decide who removes expired data. By default the server process does it every six hours. With
+  several instances, or a platform that stops idle processes, set `RETENTION_JOB=0` and run
+  `pnpm retention:purge` from a scheduler.
 
 ## Troubleshooting
 
@@ -88,24 +100,13 @@ and the server log for `otel_init_failed`.
 
 ## Routine operations
 
-Purge traces past retention (until a scheduled job exists):
+**Retention.** Set the periods under People and roles, Privacy and retention. A shorter period applies
+to data that already exists. Each run that removed something is in the audit log as
+`retention.purge` and in the server log as `retention_purge`.
 
-```sql
-DELETE FROM trace_spans t USING organizations o
-WHERE t.org_id = o.id
-  AND t.started_at < now() - ((o.settings->>'traceRetentionDays')::int * interval '1 day');
-```
-
-Purge expired sessions and coaching notes:
-
-```sql
-DELETE FROM sessions WHERE expires_at < now();
-DELETE FROM learner_memory WHERE expires_at < now();
-```
-
-Delete a learner's data on request: export first from My progress or by an administrator, then
-remove their `learner_memory`, `chat_messages`, `assessments`, `run_events` and `runs` rows by
-`user_id` within their `org_id`, in that order. An in-product erasure action is on the roadmap.
+**Delete a person's data on request.** People and roles, open the person, download their data if they
+want it, then "Erase". Choose whether the account goes as well. It cannot be undone except from a
+backup, so apply your own rule for backups too.
 
 ## Backups
 

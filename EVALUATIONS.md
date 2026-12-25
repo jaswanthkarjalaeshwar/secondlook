@@ -12,10 +12,14 @@ Two different things are evaluated here and they must not be confused:
 |---|---|---|---|
 | Unit | Vitest | `tests/unit` | Engine transitions, determinism, assessment rules, scenario validity, information boundaries, gateway behaviour, provider adapter |
 | Integration | Vitest + in-memory PostgreSQL | `tests/integration` | Permissions, tenant isolation, run persistence and idempotency, review, memory isolation, assignments, reporting, scenario lifecycle |
-| End to end | Playwright | `tests/e2e` | The twelve required journeys in a browser, plus axe accessibility checks |
+| End to end | Playwright | `tests/e2e` | The twelve required journeys in a browser, a short case, accounts and saved prompts, the scenario editor, plus axe accessibility checks |
 | Prompt evaluation | Promptfoo | `evals` | Coworker behaviour under adversarial and contradictory input |
 
 Run them with `pnpm test`, `pnpm test:e2e` and `pnpm eval:prompts`.
+
+The browser tests start their own server with its own database. To run two parts side by side, give
+each a port: `E2E_PORT=3421 pnpm exec playwright test journeys`. On a machine that has a Chromium and
+cannot download the one Playwright ships, set `CHROMIUM_PATH` to it.
 
 ## What the required journeys map to
 

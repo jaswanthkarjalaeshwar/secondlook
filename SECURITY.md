@@ -30,7 +30,14 @@ Planned second layer: PostgreSQL row-level security (see docs/IMPLEMENTATION_STA
 - Session tokens are 256-bit random values. Only their SHA-256 is stored. Cookies are `HttpOnly`,
   `SameSite=Lax`, and `Secure` in production. Sessions last 12 hours.
 - Sign-in is rate limited per client address; commands and chat are rate limited per user.
-- Suspending a user deletes their sessions.
+- Suspending a user deletes their sessions. A person can end their other sessions in Settings, and
+  changing a password ends them too.
+- Invitations and password resets are one-time links that an administrator creates. The token is 256
+  random bits and only its SHA-256 is stored. An invitation lasts 7 days, a reset 24 hours. A link
+  works once, and a new one cancels the ones before it. There is no mail service: SecondLook shows
+  the link to the administrator, who passes it on. Every link creation is an audit event.
+- New passwords need at least 12 characters and cannot be the person's email address.
+- Only a platform administrator can create a link for another platform administrator.
 - Enterprise SSO: `sessions.method` already distinguishes `password`, `demo` and `sso`. An SSO
   integration adds a callback route that resolves the identity to a `users` row and calls
   `createSession(db, userId, "sso")`. Authorization does not change, because it is derived from
@@ -79,10 +86,18 @@ publications, retirements, data exports, memory deletion, settings changes) are 
   learner's written rationale or their side of the chat.
 - Learners can download everything held about them and clear their coaching notes
   (My progress, Your data). Administrators with `privacy.manage` can do so on a learner's behalf.
+- Saved prompts belong to one person. Nobody else can read them, administrators included; they are
+  part of that person's data download.
+- Administrators with `privacy.manage` can erase a person's data, or the account as well, under
+  People and roles. Erasing removes sessions, event logs, results, chat, coaching notes, traces and
+  saved prompts. With the account, the profile is anonymized and closed; the row stays so that
+  published scenarios and the audit trail keep pointing somewhere. It cannot be undone and is
+  recorded as an audit event.
 - Coaching memory stores competency names only and expires after the organization's retention
   period.
 - Traces store metadata only. Attribute keys that look like content or credentials are redacted.
-  Trace retention is an organization setting.
+- Traces, conversations and coaching notes have a retention period per organization. The server
+  removes what is past it every six hours, or `pnpm retention:purge` does from your own scheduler.
 
 ## Untrusted documents
 
@@ -94,8 +109,12 @@ reviewer to approve before the material can appear in a scenario.
 ## Transport and headers
 
 `next.config.ts` sets `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` and a
-restrictive `Permissions-Policy`. Serve over HTTPS in production. A Content-Security-Policy with
-nonces is on the hardening list.
+restrictive `Permissions-Policy`. Serve over HTTPS in production.
+
+`src/proxy.ts` sends a Content-Security-Policy with every page. Scripts run only with the nonce of
+that request (`strict-dynamic`, no `unsafe-eval` in production), framing is refused, and the browser
+may connect only to this server. Inline styles are allowed, because charts and resizable panels
+position themselves with style attributes, which cannot carry a nonce.
 
 ## Secrets
 
@@ -105,6 +124,6 @@ browser.
 
 ## Known gaps
 
-Listed honestly in docs/IMPLEMENTATION_STATUS.md: no row-level security yet, no CSP, no SSO
-implementation, no MFA, no automated trace purge job, no CSRF token beyond SameSite cookies and
+Listed honestly in docs/IMPLEMENTATION_STATUS.md: no row-level security yet, no SSO implementation,
+no MFA, no mail service (links are passed on by hand), no CSRF token beyond SameSite cookies and
 Next.js server action origin checks.

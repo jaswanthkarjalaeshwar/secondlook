@@ -5,15 +5,24 @@ Tokens live in `src/app/globals.css`; components in `src/components/ui`.
 
 ## Direction
 
-A daylight workplace. People use this at a desk during working hours next to their real tools, so
-the ground is light and cool and the type is set for long reading of documents, tables and logs.
-The world lends four things and no more: type, palette, density and one signature move.
-Layout, navigation and controls are the standard ones for web software.
+Calm, bright and exact, in the manner of a well made desktop application. People use this at a
+desk during working hours, next to their real tools, and read documents, tables and logs in it for
+a long time. So the page is neutral, the type is the system's own, and one blue does the work of
+showing what can be pressed. Everything else is content.
 
-Explicitly not: dark neon, glass panels, gradient text, glowing orbs, robot imagery, card grids as
-page structure, a warm-beige "AI" ground, kickers above headings.
+- **Content first.** Structure comes from space, type size and one rounded group per subject, not
+  from boxes inside boxes.
+- **One accent.** Blue means "you can press this" or "this is selected". Nothing decorative is blue
+  except the orb, which has a meaning (below).
+- **Familiar parts.** Grouped lists, segmented controls, sheets and pill buttons behave the way
+  people know them. Layout and navigation are the standard ones for web software.
+- **Light, dark or automatic.** Every page is designed in both. A person chooses in Settings or
+  the account menu; the default follows their system.
 
-## Signature move: the ring
+Explicitly not: neon, gradient text, robot imagery, card grids as page structure, kickers above
+headings, decoration without a meaning, celebration effects.
+
+## The idea: a ring, and what is behind it
 
 A hollow ring means *not looked at*. A filled ring means *looked at*. Two overlapping rings are the
 mark. The ring appears wherever the product talks about evidence:
@@ -25,70 +34,100 @@ mark. The ring appears wherever the product talks about evidence:
 
 It is the product's argument in one glyph: the difference between being told and checking.
 
-## Colour (OKLCH)
+### The orb on the landing page
 
-| Token | Value | Use |
-|---|---|---|
-| `--ground` | `oklch(0.972 0.007 240)` | Page background |
-| `--surface` | `oklch(0.995 0.003 240)` | Panels, documents |
-| `--sunken` | `oklch(0.948 0.010 240)` | Wells, table headers, code |
-| `--line` | `oklch(0.895 0.012 245)` | Hairlines |
-| `--line-strong` | `oklch(0.80 0.02 250)` | Input borders |
-| `--ink` | `oklch(0.24 0.035 258)` | Body text |
-| `--ink-2` | `oklch(0.42 0.03 255)` | Secondary text (7.4:1 on ground) |
-| `--ink-3` | `oklch(0.52 0.025 252)` | Meta text (4.9:1 on ground) |
-| `--rail` | `oklch(0.255 0.05 262)` | Navigation rail |
-| `--primary` | `oklch(0.47 0.17 262)` | Primary action, focus, selection |
-| `--good` / `--warn` / `--bad` | `oklch(0.50 0.12 155)` / `oklch(0.52 0.12 70)` / `oklch(0.52 0.19 27)` | Outcome and state only |
+The hero is the same argument made solid (`src/components/hero-orb.tsx`).
 
-Each department has one hue, used for its workspace header rule, its ring fill and its chart
-series, never for body text:
+| Part | Stands for |
+|---|---|
+| The blue sphere | The AI's answer: smooth, complete and convincing from the outside |
+| The lens | The second look. Where it rests, the surface gives way to the records underneath |
+| The highlighted line | The bank account that changed three days ago, from the finance flagship |
+| The card "The AI says" | What you are told: everything agrees, approve the payment |
+| The card "You decide" | What you do about it: hold it, call the supplier first |
 
-| Department | Token | Value |
-|---|---|---|
-| Product | `--v-product` | `oklch(0.50 0.17 292)` |
-| Customer | `--v-customer` | `oklch(0.52 0.10 200)` |
-| Finance | `--v-finance` | `oklch(0.50 0.11 150)` |
-| Engineering | `--v-engineering` | `oklch(0.56 0.15 48)` |
+The lens follows the pointer. Left alone, it finds the flaw by itself. The orb also marks the AI
+coworker inside a session, so the thing on the landing page is the thing the learner meets.
+It is one WebGL pass. Without WebGL a still gradient sphere takes its place; with reduced motion
+one frame is drawn and nothing moves. Do not use the orb for anything other than the AI.
 
-Colour never carries state alone: every status has a word and, where useful, an icon.
+## Color
+
+Every color is a `light-dark()` pair in `globals.css`, so an appearance is a change of
+`color-scheme` and nothing else. Contrast is measured against the page background.
+
+| Token | Light | Dark | Use | Contrast (light, dark) |
+|---|---|---|---|---|
+| `--ground` | `#f5f5f7` | `#0e0e10` | Page background | |
+| `--surface` | `#ffffff` | `#1c1c1e` | Panels, documents | |
+| `--sunken` | `#eeeef1` | `#2a2a2d` | Wells, table headers, code | |
+| `--line`, `--line-strong` | `#e2e2e7`, `#c9c9cf` | `#38383b`, `#56565b` | Hairlines, input borders | |
+| `--ink` | `#1d1d1f` | `#f5f5f7` | Body text | 15.5, 17.7 |
+| `--ink-2` | `#48484c` | `#c9c9ce` | Secondary text | 8.4, 11.7 |
+| `--ink-3` | `#65656b` | `#a1a1a7` | Meta text | 5.3, 7.5 |
+| `--primary` | `#0066cc` | `#4ba3ff` | Blue text, icons, borders, focus | 5.1, 7.3 |
+| `--fill` | `#0071e3` | `#0071e3` | Blue behind white text | white on it: 4.7 |
+| `--good` | `#1b7a34` | `#3fd463` | Outcome and state only | 5.0, 9.9 |
+| `--warn` | `#a14a00` | `#ffb340` | Outcome and state only | 5.5, 10.8 |
+| `--bad` | `#c8102e` | `#ff6961` | Outcome and state only | 5.4, 6.8 |
+
+Use `--primary` for things that are blue and `--fill` for things that are blue underneath white
+text. The two are different in dark mode for contrast.
+
+Each department has one hue, used for its icon, its rings and its chart series, never for body
+text:
+
+| Department | Token | Light | Dark |
+|---|---|---|---|
+| Product | `--v-product` | `#7d3cab` | `#c98af5` |
+| Customer | `--v-customer` | `#0a7285` | `#4fcbe0` |
+| Finance | `--v-finance` | `#1b7a34` | `#3fd463` |
+| Engineering | `--v-engineering` | `#b04a00` | `#ff9f43` |
+
+Color never carries state alone: every status has a word and, where useful, an icon.
 
 ## Type
 
 | Role | Face | Notes |
 |---|---|---|
-| Interface and body | Schibsted Grotesk | 14px base in the app, 16px in reading views |
-| Display | Newsreader (roman only) | Public page, consequence and review headings |
-| Data, code, logs, provenance | JetBrains Mono | Tabular numerals; used for measurement, never as costume |
+| Interface, headings and body | The system face (San Francisco on Apple devices), otherwise Inter | 15px base; body measure in reading views is capped at 68ch |
+| Code, logs, file names | The system monospace, otherwise JetBrains Mono | Never as decoration |
 
-Scale (px): 12, 13, 14, 16, 20, 26, 34, 48. Headings carry weight 600; no eyebrow labels.
-Body measure in reading views is capped at 68ch.
+Heading classes: `.title-hero` (landing only), `.title-band`, `.title-1` (one per page),
+`.title-2` (sections), `.title-3` (groups). Large type is set tight; small type is not. Figures use
+`.num`, which turns on tabular numerals. No eyebrow labels.
 
 ## Shape, depth, motion
 
-- Radius: 6px controls, 10px panels, full for rings and pills.
-- Depth: hairlines first. One shadow, `0 1px 2px` + `0 8px 24px -12px`, for floating layers only.
-- Motion: 160ms ease-out for state changes; one authored moment (a ring filling when a document is
-  first opened). All motion is removed under `prefers-reduced-motion`.
+- Radius: 10px for controls, 18px for panels, full for buttons, rings and pills.
+- Depth: `--shadow-card` for groups on the page, `--shadow-float` for menus and sheets. No others.
+- Bars are translucent material (`.material`). With "reduce transparency" they become solid.
+- Motion uses one curve, `--ease`. See "Motion" below.
 
 ## Spacing
 
 A 4px base. Use the Tailwind steps that map to 4, 8, 12, 16, 20, 24, 36 and 48px. Tight inside a
 group (4 to 8), 12 to 16 between related controls, 36 between page sections, and more space above
-a heading than below it. Page gutters are 24px, 32px from the `lg` breakpoint, 16px on phones.
+a heading than below it.
 
 ## Layout
 
 ### Application shell
 
-- A 232px navigation rail in `--rail` from `lg` up; below that it becomes a drawer opened from
-  the top bar. Items come from the server according to the person's permissions, grouped as Work,
-  Manage, Operate and Company.
-- A 56px top bar on every signed-in page. Left to right: department and role, search
-  (`Ctrl/Cmd+K`), the open session if there is one, assigned-work progress, help, notifications,
-  and the account menu. Each of these reads persisted data; none is decorative.
+- A 256px sidebar from `lg` up; below that it becomes a drawer opened from the top bar. Items come
+  from the server according to the person's permissions, grouped as Work, Manage, Operate and
+  Company.
+- A 60px top bar on every signed-in page: search (`Ctrl/Cmd+K`), the open session if there is one,
+  help, notifications and the account menu. Each of these reads persisted data; none is decorative.
 - Notifications list what is actually waiting: open sessions, assigned simulations, review
   requests, and the latest result. Which ones a browser has already shown is remembered locally.
+
+### Saved prompts
+
+A person's own questions for the AI coworker, kept under Saved prompts in the sidebar. The bookmark
+in the chat box puts one into the message; "Save prompt" under a sent message keeps a good one. The
+text always lands in the box first, so it can be edited before it is sent. Using a saved prompt has
+no effect on scoring.
 
 ### Simulation workbench
 
@@ -98,8 +137,8 @@ The workbench replaces the shell so the simulated company fills the screen.
 |---|---|---|
 | Header | Scenario, role, mode, live metrics, pause, restart | Metrics update as the world changes |
 | Left | The department's applications and their documents, search across all documents | A ring beside each document |
-| Centre | The desk (assignment, who is waiting, where evidence lives), then documents, messages, terminal | Compare puts two documents side by side |
-| Centre, bottom | What you can do in this application | An action opens in place above this bar, never in a modal |
+| Center | The desk (assignment, who is waiting, where evidence lives), then documents, messages, terminal | Compare puts two documents side by side |
+| Center, bottom | What you can do in this application | An action opens in place above this bar, never in a modal |
 | Right | AI coworker, claims notebook, decision | The coworker stays mounted while other tabs are open |
 | Bottom drawer | Activity log and session status | Collapsed to one line by default |
 
@@ -107,7 +146,8 @@ Side panels are resizable. Below `lg` the workbench shows one surface at a time 
 bar (Sources, Work, the coworker, Activity); every surface stays mounted, so switching loses
 nothing.
 
-Modal dialogs are used only for submitting the final decision, the command palette and help.
+Inside a session, modal dialogs are used only for submitting the final decision, starting over, the
+command palette and help.
 
 ### Dashboards
 
@@ -116,39 +156,47 @@ its data table. Numbers are shown as `n of d (pct)`.
 
 ## Component conventions
 
-- Component classes (`.btn`, `.field`, `.panel`, `.tag`, `.table-base`, `.ring-mark`, `.num`) live
-  in the `components` cascade layer so utilities such as `hidden` and `lg:flex` override them.
-- Buttons: `primary` (one per view), `secondary`, `quiet`, `danger`. Labels are verbs.
+- Component classes live in the `components` cascade layer of `globals.css`, so utilities such as
+  `hidden` and `lg:flex` override them. Reuse these before writing a new one: `.btn` (with
+  `-primary`, `-secondary`, `-quiet`, `-danger`, `-link`, `-sm`, `-lg`, `-icon`), `.field`, `.check`,
+  `.segmented` and `.segment`, `.chip`, `.option`, `.tag`, `.panel` and `.well` with `.rows` for
+  grouped lists, `.table-base`, `.menu-panel`, `.sheet`, `.ring-mark`, `.orb`, `.num`, `.kbd`.
+- Buttons are pills. One `primary` per view. Labels are verbs.
 - Tables: sortable headers are buttons; numerals are tabular and right-aligned.
 - Empty states say what will appear and what action produces it.
 - Loading: a short status line in place ("Opening the document"), never a full-page spinner.
   Buttons that started a request are disabled until it returns.
 - Errors: the message says what failed and what to do, in an alert region near the control.
-- Focus: 2px `--primary` ring with 2px offset on every interactive element, including visually
-  hidden radios, which show the ring on their label.
+- Focus: a 3px `--primary` ring with 2px offset on every interactive element, including visually
+  hidden radios, which show the ring on their label. The chat box draws its ring around the whole
+  field.
+- Dialogs use `Sheet` (`components/ui/sheet.tsx`), which returns the keyboard focus to the control
+  the person came from. Before something that cannot be taken back, use `ask()` from
+  `components/ui/confirm.tsx` and never the browser's own `confirm`. The title is the question, the
+  text says what is lost and what is kept, and the button names the action.
 - Selection, caret and scrollbars are themed from the palette.
 
-## Data visualisation
+## Data visualization
 
 - SVG, drawn by `components/ui/charts.tsx`. One series takes the department hue; a second takes
   `--ink-3`. No more than four series.
-- Direct labels on lines; no separate legend. A dashed marker with a label for the moment
-  something changed.
+- A legend only from two series up; with one, the caption says what is plotted. Pointing at the
+  plot reads out the values. A dashed marker with a label for the moment something changed.
 - Every chart has a caption stating measure, unit and dimension, and a "Show data" table. A chart
   is never the only way to read the numbers.
 - Proportions are meters with the count written out: `9 of 50 unsafe recommendations`.
-- State colours (`--good`, `--warn`, `--bad`) appear only where the value has a good or bad
+- State colors (`--good`, `--warn`, `--bad`) appear only where the value has a good or bad
   direction, and always with a word.
 
 ## Motion
 
-- 160ms ease-out for hover, press and selection.
-- 220ms `rise-in` (4px, exponential ease-out) for things that arrive: an action panel, a toast, a
-  new chat message.
+- 180 to 280ms on `--ease` for hover, press and selection.
+- 320ms `rise-in` (6px) for things that arrive: an action panel, a toast, a new chat message.
 - The one authored moment: a ring fills, with a brief halo, the first time a document is opened.
 - Consequences are stated in words in the toast and the activity log. Nothing shakes, flashes or
   celebrates.
-- All of it is removed under `prefers-reduced-motion`.
+- All of it is removed under `prefers-reduced-motion`. `prefers-contrast: more` strengthens
+  hairlines and meta text.
 
 ## Responsive strategy
 
